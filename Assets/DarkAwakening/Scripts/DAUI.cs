@@ -15,8 +15,8 @@ namespace DarkAwakening
         public Renderer subtitleBg;
         public TMPro.TextMeshPro hint;
         public Renderer hintBg;
-        public float subDistance = 1.55f;
-        public float subDrop = 0.36f;
+        public float subDistance = 2.4f;
+        public float subDrop = 0.56f;
 
         [Header("Centre panel (title, end cards, choice)")]
         public Transform centerRoot;
@@ -28,6 +28,14 @@ namespace DarkAwakening
         public TMPro.TextMeshPro choiceBText;
         public TMPro.TextMeshPro choiceQuestion;
         public Transform choiceRoot;
+
+        [Header("Next button (shown under a sentence that waits for the player)")]
+        public GameObject nextRoot;
+        public DAInteractable nextBtn;
+        public TMPro.TextMeshPro nextText;
+        bool nextPressed;
+        public AudioClip clickClip;                         // set by the game director
+        readonly System.Collections.Generic.Dictionary<DAInteractable, float> pressTime = new System.Collections.Generic.Dictionary<DAInteractable, float>();
 
         float lagYaw;
         float subAlpha, subTarget;
@@ -53,6 +61,7 @@ namespace DarkAwakening
             if (choiceQuestion != null) choiceQuestion.fontSize *= textScale;
             if (choiceAText != null) choiceAText.fontSize *= textScale;
             if (choiceBText != null) choiceBText.fontSize *= textScale;
+            if (nextText != null) nextText.fontSize *= textScale;
             if (subtitleBg != null) subBgMat = subtitleBg.material;
             if (hintBg != null) hintBgMat = hintBg.material;
             if (centerBg != null) centerBgMat = centerBg.material;
@@ -62,18 +71,33 @@ namespace DarkAwakening
         {
             if (choiceA != null) choiceA.Activated += OnChoiceA;
             if (choiceB != null) choiceB.Activated += OnChoiceB;
+            if (nextBtn != null) nextBtn.Activated += OnNext;
+            if (nextRoot != null) nextRoot.SetActive(false);
             if (choiceRoot != null) choiceRoot.gameObject.SetActive(false);
             ApplyAlphas();
         }
 
-        void OnChoiceA(DAInteractable i) { Pick(0); }
-        void OnChoiceB(DAInteractable i) { Pick(1); }
+        void Pressed(DAInteractable i)
+        {
+            pressTime[i] = Time.time;
+            if (clickClip != null && rig != null && rig.head != null) AudioSource.PlayClipAtPoint(clickClip, rig.head.position, 0.7f);
+        }
+
+        void OnNext(DAInteractable i) { Pressed(i); nextPressed = true; }
+        void OnChoiceA(DAInteractable i) { Pressed(i); Pick(0); }
+        void OnChoiceB(DAInteractable i) { Pressed(i); Pick(1); }
 
         void Pick(int idx)
         {
             if (choiceCallback == null) return;
             Action<int> cb = choiceCallback;
             choiceCallback = null;
+            StartCoroutine(PickRoutine(idx, cb));
+        }
+
+        IEnumerator PickRoutine(int idx, Action<int> cb)
+        {
+            yield return new WaitForSeconds(0.22f);          // let the press animation play
             if (choiceRoot != null) choiceRoot.gameObject.SetActive(false);
             cb(idx);
         }
@@ -109,6 +133,7 @@ namespace DarkAwakening
                 Hover(choiceA);
                 Hover(choiceB);
             }
+            if (nextRoot != null && nextRoot.activeSelf) Hover(nextBtn);
         }
 
         void Hover(DAInteractable b)
@@ -117,7 +142,16 @@ namespace DarkAwakening
             bool hov = rig.Hovered == b;
             float target = hov ? 1.08f : 1f;
             b.transform.localScale = Vector3.Lerp(b.transform.localScale, new Vector3(target, target, target), 1f - Mathf.Exp(-12f * Time.deltaTime));
-            Transform fill = b.transform.Find("Fill");
+            // press animation: the cap sinks and shrinks slightly for a moment
+            Transform cap = b.transform.Find("Cap");
+            if (cap != null)
+            {
+                float pt; float pk = 0f;
+                if (pressTime.TryGetValue(b, out pt)) pk = Mathf.Clamp01(1f - (Time.time - pt) / 0.2f);
+                cap.localPosition = new Vector3(0.006f * pk, -0.014f * pk, 0f);
+                cap.localScale = Vector3.one * (1f - 0.06f * pk);
+            }
+            Transform fill = b.transform.Find("Cap/Fill");
             if (fill != null)
             {
                 Renderer fr = fill.GetComponent<Renderer>();
@@ -174,6 +208,22 @@ namespace DarkAwakening
             yield return new WaitForSeconds(0.35f);
         }
 
+        /// <summary>Shows a sentence and keeps it until the player presses the Next button under it.</summary>
+        public IEnumerator SayWait(string speaker, string text)
+        {
+            Say(speaker, text);
+            nextPressed = false;
+            yield return new WaitForSeconds(0.6f);          // short guard: a late press cannot skip a sentence unread
+            if (nextRoot != null) nextRoot.SetActive(true);
+            if (nextBtn != null) nextBtn.SetInteractable(true);
+            while (!nextPressed) yield return null;
+            yield return new WaitForSeconds(0.2f);          // let the press animation play
+            if (nextBtn != null) nextBtn.SetInteractable(false);
+            if (nextRoot != null) nextRoot.SetActive(false);
+            ClearSay();
+            yield return new WaitForSeconds(0.3f);
+        }
+
         public void Hint(string text)
         {
             hint.text = text;
@@ -211,7 +261,8 @@ namespace DarkAwakening
             Vector3 fwd = rig.head.forward; fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             fwd.Normalize();
-            choiceRoot.position = rig.head.position + fwd * 1.35f + Vector3.down * 0.02f;
+            choiceRoot.localScale = Vector3.one * 1.6f;                 // 2.2 m away instead of 1.35 m, scaled to keep the same apparent size
+            choiceRoot.position = rig.head.position + fwd * 2.2f + Vector3.down * 0.03f;
             choiceRoot.rotation = Quaternion.LookRotation(fwd, Vector3.up);
             choiceQuestion.text = question;
             choiceAText.text = a;

@@ -36,7 +36,7 @@ namespace DarkAwakening
 
         [Header("Settings")]
         public float dwellSeconds = 2.0f;
-        public float eyeHeight = 1.15f;
+        public float eyeHeight = 1.45f;
         public bool allowDwell = true;
         public Vector4[] walkAreas;           // walkable rectangles (x0, z0, x1, z1) - one per room
         public Vector4[] blocked;             // furniture footprints the player cannot teleport into (x0, z0, x1, z1)
@@ -44,6 +44,7 @@ namespace DarkAwakening
         public bool smoothMove = false;       // enable joystick / WASD walking (set by the game director)
         public bool clickTeleport = false;    // old floor-click teleport (off: a missed click used to teleport the player)
         public float moveSpeed = 1.5f;
+        public bool moveLocked = false;       // set by the game while the player is hiding / being moved by a scripted blink
         bool teleporting;
         public System.Action OnBlink;
         public float maxRayDistance = 9f;
@@ -413,8 +414,10 @@ namespace DarkAwakening
                 float a = Mathf.Clamp01(0.30f + Fear * 0.65f);
                 Color c = new Color(0.02f, 0f, 0f, a);
                 vigMat.color = c;
-                float sc = Mathf.Lerp(1.0f, 0.55f, Fear);
-                vignetteQuad.transform.localScale = new Vector3(sc * 0.9f, sc * 0.9f, 1f) * vigBaseScale;
+                // the quad is much larger than the field of view (its edge is always fully dark and out of sight);
+                // only the clear centre of the texture shrinks as fear grows, so no square frame is ever visible
+                float sc = Mathf.Lerp(1.0f, 0.68f, Fear);
+                vignetteQuad.transform.localScale = new Vector3(sc * 2.4f, sc * 2.4f, 1f) * vigBaseScale;
             }
             if (grainMat != null && Time.frameCount % 2 == 0)
             {
@@ -521,7 +524,7 @@ namespace DarkAwakening
 
         void UpdateMove()
         {
-            if (!smoothMove || !freeTeleport || teleporting || Fade > 0.3f) return;
+            if (!smoothMove || moveLocked || teleporting || Fade > 0.3f) return;
             Vector2 v = ReadMoveInput();
             if (v.sqrMagnitude < 0.04f) return;
             Vector3 f = head.forward; f.y = 0f;

@@ -41,7 +41,7 @@ namespace DarkAwakening.EditorTools
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath);
         }
 
-        const int BuildVersion = 28;                       // bump to make the scene rebuild itself once after an update
+        const int BuildVersion = 32;                       // bump to make the scene rebuild itself once after an update
         static string DoneKey { get { return "DA_autobuild_done_" + BuildVersion; } }
 
         [InitializeOnLoadMethod]
@@ -141,8 +141,8 @@ namespace DarkAwakening.EditorTools
             Material erawanMat = Lit("erawan", Tex("Procedural/erawan_albedo.png"), Tex("Procedural/erawan_normal.png"), 0f, 0.55f, Color.white);
             Material faceMat = Unlit("krasueface", Tex("Procedural/krasue_face.png"), new Color(1f, 1f, 1f, 0f), 8, 10, 3501);
             Material subBg = Unlit("subbg", Tex("Procedural/dot.png"), new Color(0f, 0f, 0f, 0.6f), 8, 10, 4008);
-            Material btnA = Unlit("btnA", Tex("Procedural/dot.png"), new Color(0.36f, 0.06f, 0.06f, 0.92f), 8, 10, 4008);
-            Material btnB = Unlit("btnB", Tex("Procedural/dot.png"), new Color(0.08f, 0.22f, 0.26f, 0.92f), 8, 10, 4008);
+            Material btnA = Unlit("btnA", Tex("Procedural/dot.png"), new Color(0.70f, 0.13f, 0.11f, 1f), 8, 10, 4008);
+            Material btnB = Unlit("btnB", Tex("Procedural/dot.png"), new Color(0.13f, 0.46f, 0.52f, 1f), 8, 10, 4008);
             Material tmpOverlay = MakeTmpOverlay();
 
             Material skyMat = new Material(Shader.Find("Skybox/Panoramic"));
@@ -191,9 +191,9 @@ namespace DarkAwakening.EditorTools
             photo.name = "Photo";
             Strip(photo);
             photo.transform.SetParent(introRoot.transform, false);
-            photo.transform.localPosition = new Vector3(0f, 1.6f, 2.3f);
+            photo.transform.localPosition = new Vector3(0f, 1.68f, 3.4f);      // farther away than before (was 2.3 m), scaled up to keep its apparent size
             photo.transform.localRotation = Quaternion.Euler(0f, 0f, 2f);
-            photo.transform.localScale = new Vector3(1.3f, 1.034f, 1f);
+            photo.transform.localScale = new Vector3(1.9f, 1.51f, 1f);
             photo.GetComponent<Renderer>().sharedMaterial = photoMat;
 
             // ---- interior key objects (interactables)
@@ -521,6 +521,21 @@ namespace DarkAwakening.EditorTools
             Func<float, float, float> R = (a, b) => a + (float)rnd.NextDouble() * (b - a);
             const float GY = -1.5f;   // ground height (house stands on stilts)
 
+            // random trees / bamboo must never land in the house, the yard, the cane fields seen from the west and south windows,
+            // or on top of the village houses (an old rule only pushed them 14 m north and could drop one inside the altar room)
+            Vector3[] canePatches = {
+                new Vector3(-17f, 0f, 14f), new Vector3(-17f, 0f, 2.6f), new Vector3(-17f, 0f, -8.8f), new Vector3(-28.5f, 0f, 2.6f),
+                new Vector3(-28.5f, 0f, -9f), new Vector3(-11.5f, 0f, -18.5f), new Vector3(0f, 0f, -18.5f), new Vector3(11.5f, 0f, -18.5f),
+                new Vector3(17f, 0f, 3f), new Vector3(17f, 0f, -8.5f) };
+            Vector3[] houseSpots = { new Vector3(-3.5f, 0f, 25f), new Vector3(-15f, 0f, 31f), new Vector3(9.5f, 0f, 29f), new Vector3(-26f, 0f, 42f), new Vector3(16f, 0f, 45f), new Vector3(-10f, 0f, 20f), new Vector3(6f, 0f, 19f) };
+            Func<Vector3, bool> badSpot = delegate (Vector3 q)
+            {
+                if (q.z < 8f && q.x > -26f && q.x < 22f) return true;
+                for (int hs = 0; hs < houseSpots.Length; hs++)
+                    if (Vector3.Distance(new Vector3(q.x, 0f, q.z), houseSpots[hs]) < 9f) return true;
+                return false;
+            };
+
             GameObject g = GameObject.CreatePrimitive(PrimitiveType.Plane);
             g.name = "Ground"; Strip(g);
             g.transform.SetParent(parent, false);
@@ -535,10 +550,8 @@ namespace DarkAwakening.EditorTools
                 Material sugarMat = Lit("sugar", AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Textures/Sugar/sugar_palette.jpg"), null, 0f, 0.08f, new Color(0.78f, 0.82f, 0.86f), false, true);
                 GameObject fieldRoot = new GameObject("SugarField");
                 fieldRoot.transform.SetParent(parent, false);
-                Vector3[] patches = {
-                    new Vector3(9f, 0f, 20f), new Vector3(-13f, 0f, 14f), new Vector3(14f, 0f, 15f),
-                    new Vector3(-17f, 0f, 2f), new Vector3(17f, 0f, 3f), new Vector3(-12f, 0f, -12f),
-                    new Vector3(13f, 0f, -11f), new Vector3(0f, 0f, -18f), new Vector3(-26f, 0f, 20f), new Vector3(27f, 0f, 20f) };
+                // west window (altar room) and south window (kitchen) look onto cane fields; the north window looks onto the village
+                Vector3[] patches = canePatches;
                 for (int i = 0; i < patches.Length; i++)
                 {
                     GameObject f = (GameObject)PrefabUtility.InstantiatePrefab(sugarPrefab, fieldRoot.transform);
@@ -581,20 +594,48 @@ namespace DarkAwakening.EditorTools
                 GameObjectUtility.SetStaticEditorFlags(t, StaticEditorFlags.BatchingStatic);
             }
 
+            // ---- extra dense grass in the views of the west (altar room) and south (kitchen) windows, outside the cane patches
+            for (int gi = 0; gi < 760; gi++)
+            {
+                Vector3 gp;
+                if (gi < 380) gp = new Vector3(R(-44f, -7f), GY, R(-26f, 22f));
+                else gp = new Vector3(R(-30f, 30f), GY, R(-44f, -6.8f));
+                bool inCane = false;
+                for (int cp = 0; cp < canePatches.Length; cp++)
+                    if (Mathf.Abs(gp.x - canePatches[cp].x) < 6f && Mathf.Abs(gp.z - canePatches[cp].z) < 6f) { inCane = true; break; }
+                if (inCane) continue;
+                GameObject gt = new GameObject("TuftFar");
+                gt.transform.SetParent(tufts.transform, false);
+                gt.transform.position = gp;
+                gt.transform.rotation = Quaternion.Euler(0f, R(0f, 360f), 0f);
+                float gs = R(0.9f, 1.9f);
+                gt.transform.localScale = new Vector3(gs * 1.5f, gs, gs * 1.5f);
+                gt.AddComponent<MeshFilter>().sharedMesh = tuft;
+                MeshRenderer gmr = gt.AddComponent<MeshRenderer>();
+                gmr.sharedMaterial = grass; gmr.shadowCastingMode = ShadowCastingMode.Off;
+                GameObjectUtility.SetStaticEditorFlags(gt, StaticEditorFlags.BatchingStatic);
+            }
+
             // ---- bamboo clumps (segmented stalks + leafy tops, swaying)
             GameObject bam = new GameObject("Bamboo");
             bam.transform.SetParent(parent, false);
-            Vector3[] fixedClumps = { new Vector3(4.6f, GY, 7.5f), new Vector3(-5.5f, GY, 9f), new Vector3(8.5f, GY, 4.5f), new Vector3(-9f, GY, 5f) };
-            for (int c = 0; c < 20; c++)
+            Vector3[] fixedClumps = { new Vector3(4.6f, GY, 7.5f), new Vector3(-5.5f, GY, 9f), new Vector3(8.5f, GY, 4.5f), new Vector3(-9f, GY, 5f),
+                                      new Vector3(-36f, GY, 8f), new Vector3(-23f, GY, -18f), new Vector3(-6f, GY, -27f), new Vector3(9f, GY, -27f) };
+            for (int c = 0; c < 24; c++)
             {
                 Vector3 centre;
                 if (c < fixedClumps.Length) centre = fixedClumps[c];
                 else
                 {
-                    float ang = R(0f, Mathf.PI * 2f);
-                    float rad = R(12f, 38f);
-                    centre = new Vector3(Mathf.Cos(ang) * rad, GY, Mathf.Sin(ang) * rad + 6f);
-                    if (centre.z < 4f) centre.z += 14f;
+                    int tries = 0;
+                    do
+                    {
+                        float ang = R(0f, Mathf.PI * 2f);
+                        float rad = R(12f, 38f);
+                        centre = new Vector3(Mathf.Cos(ang) * rad, GY, Mathf.Sin(ang) * rad + 6f);
+                        tries++;
+                    } while (badSpot(centre) && tries < 40);
+                    if (badSpot(centre)) continue;
                 }
                 GameObject clump = new GameObject("BambooClump");
                 clump.transform.SetParent(bam.transform, false);
@@ -633,7 +674,9 @@ namespace DarkAwakening.EditorTools
             // ---- banana plants (large torn leaves)
             GameObject bn = new GameObject("Bananas");
             bn.transform.SetParent(parent, false);
-            Vector3[] bananaSpots = { new Vector3(-2.6f, GY, 4.8f), new Vector3(2.9f, GY, 5.6f), new Vector3(-6.5f, GY, 7.4f), new Vector3(6.8f, GY, 8.6f), new Vector3(1.2f, GY, 12.5f), new Vector3(-3.8f, GY, 14f), new Vector3(9.5f, GY, 11f) };
+            Vector3[] bananaSpots = { new Vector3(-2.6f, GY, 4.8f), new Vector3(2.9f, GY, 5.6f), new Vector3(-6.5f, GY, 7.4f), new Vector3(6.8f, GY, 8.6f), new Vector3(1.2f, GY, 12.5f), new Vector3(-3.8f, GY, 14f), new Vector3(9.5f, GY, 11f),
+                                       new Vector3(-9.5f, GY, -3.6f), new Vector3(-10.5f, GY, 4.2f), new Vector3(-8.2f, GY, 9f),
+                                       new Vector3(-6.5f, GY, -9.5f), new Vector3(3.8f, GY, -9f), new Vector3(-1.4f, GY, -12f), new Vector3(7.5f, GY, -11.5f) };
             foreach (Vector3 bp in bananaSpots)
             {
                 GameObject plant = new GameObject("BananaPlant");
@@ -666,17 +709,24 @@ namespace DarkAwakening.EditorTools
             // ---- trees: bark trunks with several leaf-card clusters
             GameObject trees = new GameObject("Trees");
             trees.transform.SetParent(parent, false);
-            Vector3[] treeSpots = { new Vector3(-8.5f, GY, 13f), new Vector3(10.5f, GY, 16f), new Vector3(2f, GY, 24f), new Vector3(-15f, GY, 18f) };
-            for (int i = 0; i < 14; i++)
+            Vector3[] treeSpots = { new Vector3(-8.5f, GY, 13f), new Vector3(10.5f, GY, 16f), new Vector3(0.5f, GY, 36f), new Vector3(-22f, GY, 24f),
+                                    new Vector3(-38f, GY, -6f), new Vector3(-40f, GY, 14f), new Vector3(-26f, GY, -22f), new Vector3(-14f, GY, -30f),
+                                    new Vector3(2f, GY, -33f), new Vector3(18f, GY, -30f), new Vector3(30f, GY, -22f) };
+            for (int i = 0; i < 21; i++)
             {
                 Vector3 p;
                 if (i < treeSpots.Length) p = treeSpots[i];
                 else
                 {
-                    float ang = R(0f, Mathf.PI * 2f);
-                    float rad = R(18f, 46f);
-                    p = new Vector3(Mathf.Cos(ang) * rad, GY, Mathf.Sin(ang) * rad + 6f);
-                    if (p.z < 6f) p.z += 18f;
+                    int tries = 0;
+                    do
+                    {
+                        float ang = R(0f, Mathf.PI * 2f);
+                        float rad = R(18f, 46f);
+                        p = new Vector3(Mathf.Cos(ang) * rad, GY, Mathf.Sin(ang) * rad + 6f);
+                        tries++;
+                    } while (badSpot(p) && tries < 40);
+                    if (badSpot(p)) continue;
                 }
                 float h = R(5.5f, 9f);
                 GameObject tree = new GameObject("Tree");
@@ -735,6 +785,11 @@ namespace DarkAwakening.EditorTools
 
             // ---- the neighbour's stilt house (Isan style) with a warm lamp
             Place("IsanHouse", "isanhouse", "NeighbourHouse", parent, new Vector3(-3.5f, -1.5f, 25f), new Vector3(0f, 180f, 0f), 1f);   // straight ahead through the window
+            // more houses of the same model: the village seen through the main (north) window
+            Vector3[] villageSpots = { new Vector3(-15f, -1.5f, 31f), new Vector3(9.5f, -1.5f, 29f), new Vector3(-26f, -1.5f, 42f), new Vector3(16f, -1.5f, 45f), new Vector3(-10f, -1.5f, 20f), new Vector3(6f, -1.5f, 19f) };
+            float[] villageYaw = { 172f, 192f, 168f, 186f, 178f, 186f };
+            for (int vi = 0; vi < villageSpots.Length; vi++)
+                Place("IsanHouse", "isanhouse", "VillageHouse" + vi, parent, villageSpots[vi], new Vector3(0f, villageYaw[vi], 0f), 1f);
             GameObject lamp = new GameObject("NeighbourLamp");
             lamp.transform.SetParent(parent, false);
             lamp.transform.position = new Vector3(-3.5f, 1.2f, 19.0f);
@@ -880,11 +935,21 @@ namespace DarkAwakening.EditorTools
             // subtitles
             GameObject sub = new GameObject("SubtitleRoot");
             sub.transform.SetParent(uiGo.transform, false);
+            sub.transform.localScale = Vector3.one * 1.55f;        // shown 2.4 m away instead of 1.55 m (same apparent size, easier on the eyes)
             TextMeshPro st = MakeTmp("Subtitle", sub.transform, new Vector3(0f, 0f, 0f), 4.4f, new Vector2(1.7f, 0.4f), Color.white, tmpOverlay);
             Renderer sbg = HeadlessQuad("SubtitleBg", sub.transform, new Vector3(0f, 0f, 0.01f), new Vector3(1.7f, 0.2f, 1f), subBg);
             TextMeshPro ht = MakeTmp("Hint", sub.transform, new Vector3(0f, -0.12f, 0f), 3.0f, new Vector2(1.7f, 0.2f), new Color(1f, 0.9f, 0.65f), tmpOverlay);
             Renderer hbg = HeadlessQuad("HintBg", sub.transform, new Vector3(0f, -0.12f, 0.01f), new Vector3(1.7f, 0.1f, 1f), subBg);
             ui.subRoot = sub.transform; ui.subtitle = st; ui.subtitleBg = sbg; ui.hint = ht; ui.hintBg = hbg;
+            // "Next" button under the subtitle (used by the intro: every sentence waits for it)
+            GameObject nextRoot = new GameObject("NextRoot");
+            nextRoot.transform.SetParent(sub.transform, false);
+            nextRoot.transform.localPosition = new Vector3(0f, -0.19f, 0f);
+            nextRoot.transform.localScale = Vector3.one * 0.5f;
+            DAInteractable nextBtn = MakeButton("ButtonNext", nextRoot.transform, Vector3.zero, btnB, tmpOverlay, out TextMeshPro nextTxt);
+            nextTxt.text = "NEXT  >";
+            ui.nextRoot = nextRoot; ui.nextBtn = nextBtn; ui.nextText = nextTxt;
+            nextRoot.SetActive(false);
             st.alpha = 0f; ht.alpha = 0f; sbg.enabled = false; hbg.enabled = false;
 
             // centre panel
@@ -912,11 +977,19 @@ namespace DarkAwakening.EditorTools
             GameObject b = new GameObject(name);
             b.transform.SetParent(parent, false);
             b.transform.localPosition = pos;
-            Material frameMat = Unlit("btnFrame", Tex("Procedural/dot.png"), new Color(0.91f, 0.78f, 0.48f, 1f), 8, 10, 4007);
-            HeadlessQuad("Frame", b.transform, new Vector3(0f, 0f, 0.002f), new Vector3(0.70f, 0.30f, 1f), frameMat);
-            Renderer fill = HeadlessQuad("Fill", b.transform, new Vector3(0f, 0f, 0f), new Vector3(0.65f, 0.25f, 1f), bg);
+            // a real push-button: drop shadow, gold rim, glossy domed cap (the cap sinks when pressed, brightens when hovered)
+            Material shadowMat = Unlit("btnShadow", Tex("Procedural/dot_btnframe.png"), new Color(0f, 0f, 0f, 0.55f), 8, 10, 4006);
+            Material rimMat = Unlit("btnRim", Tex("Procedural/dot_btnframe.png"), new Color(0.93f, 0.80f, 0.50f, 1f), 8, 10, 4007);
+            Material capMat = Unlit("btnCap_" + bg.name, Tex("Procedural/dot_btnface.png"), bg.color, 8, 10, 4008);
+            Material glossMat = Unlit("btnGloss", Tex("Procedural/dot_btngloss.png"), new Color(1f, 1f, 1f, 0.6f), 8, 10, 4009);
+            HeadlessQuad("Shadow", b.transform, new Vector3(0.014f, -0.024f, 0.012f), new Vector3(0.72f, 0.32f, 1f), shadowMat);
+            HeadlessQuad("Rim", b.transform, new Vector3(0f, 0f, 0.008f), new Vector3(0.70f, 0.30f, 1f), rimMat);
+            GameObject cap = new GameObject("Cap");
+            cap.transform.SetParent(b.transform, false);
+            Renderer fill = HeadlessQuad("Fill", cap.transform, new Vector3(0f, 0f, 0.003f), new Vector3(0.64f, 0.245f, 1f), capMat);
             fill.gameObject.name = "Fill";
-            text = MakeTmp("Label", b.transform, new Vector3(0f, 0f, -0.01f), 5.0f, new Vector2(0.62f, 0.24f), Color.white, tmpOverlay);
+            HeadlessQuad("Gloss", cap.transform, new Vector3(0f, 0.03f, 0f), new Vector3(0.60f, 0.17f, 1f), glossMat);
+            text = MakeTmp("Label", cap.transform, new Vector3(0f, 0f, -0.01f), 5.0f, new Vector2(0.62f, 0.24f), Color.white, tmpOverlay);
             text.alpha = 1f;
             text.fontStyle = FontStyles.Bold;
             BoxCollider bc = b.AddComponent<BoxCollider>();

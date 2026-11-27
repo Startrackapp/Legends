@@ -32,6 +32,6 @@ Material:
     - _DstBlend: 10
     - _ZTest: 8
     m_Colors:
-    - _Color: {r: 0.08, g: 0.22, b: 0.26, a: 0.92}
+    - _Color: {r: 0.13, g: 0.46, b: 0.52, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

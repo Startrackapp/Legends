@@ -173,9 +173,12 @@ namespace DarkAwakening
         // -------------------------------------------------------------- helpers
         static float Dur(string s) { return Mathf.Clamp(1.1f + s.Length * 0.040f, 2.0f, 5.5f); }
 
+        bool manualNext;                                   // intro: each sentence waits for the Next button
+
         IEnumerator Line(string who, string text)
         {
-            yield return ui.SayFor(who, text, Dur(text));
+            if (manualNext) yield return ui.SayWait(who, text);
+            else yield return ui.SayFor(who, text, Dur(text));
         }
 
         IEnumerator Wait(float s) { yield return new WaitForSeconds(s); }
@@ -185,10 +188,7 @@ namespace DarkAwakening
             bool done = false;
             Action<DAInteractable> h = delegate (DAInteractable x) { done = true; };
             i.Activated += h;
-            float t = 0f;
-            rig.freeTeleport = true;
-            while (!done && t < timeout) { t += Time.deltaTime; yield return null; }
-            rig.freeTeleport = false;
+            while (!done) yield return null;               // the story only moves on once the player has done what was asked
             i.Activated -= h;
             waitOk = done;
         }
@@ -306,6 +306,7 @@ namespace DarkAwakening
         IEnumerator Run()
         {
             yield return null;
+            if (ui != null) ui.clickClip = sfx.click;
             // initial state: everything dark, only the title
             if (introSet != null) introSet.SetActive(true);
             if (houseSet != null) houseSet.SetActive(false);
@@ -323,8 +324,8 @@ namespace DarkAwakening
             yield return Wait(0.5f);
             yield return rig.FadeTo(0f, 1.2f);
 
-            ui.ShowCenter("<size=150%><b>THE DARK AWAKENING</b></size>\n<size=70%>a VR horror demo  -  about 4 minutes  -  seated</size>\n\n" +
-                          "<size=60%><color=#B8B8B8>Contains horror themes and a reference to suicide.\nHeadphones recommended.</color></size>\n\n" +
+            ui.ShowCenter("<size=150%><b>THE DARK AWAKENING</b></size>\n<size=70%>a VR horror demo  -  about 4 minutes  -  standing</size>\n\n" +
+                          "<size=60%><color=#B8B8B8>Contains horror themes.\nHeadphones recommended.</color></size>\n\n" +
                           "<size=75%><color=#E8C77A>Pull the trigger to begin</color></size>", 2.2f);
             sfx.Music(sfx.musicIntro, 0.5f, 3f);
             yield return rig.WaitForTrigger();
@@ -343,6 +344,7 @@ namespace DarkAwakening
         // -------------------------------------------------------------- INTRO
         IEnumerator Intro()
         {
+            manualNext = true;
             ui.ShowCenter("<size=110%>The afternoon before</size>", 1.2f);
             sfx.Bed2D("night", sfx.birds, 0.18f, 2f);
             yield return Wait(1.5f);
@@ -366,6 +368,7 @@ namespace DarkAwakening
             sfx.StopBed("night", 1.5f);
             yield return rig.FadeTo(1f, 0.8f);
             if (photoRenderer != null) photoRenderer.gameObject.SetActive(false);
+            manualNext = false;
             ui.ShowCenter("<size=130%>That night...</size>", 1.6f);
             yield return Wait(1.7f);
             ui.HideCenter();
@@ -434,13 +437,18 @@ namespace DarkAwakening
             yield return Line("", "<i>Something woke me...</i>");
             yield return Line("", "The window. The wind blew the shutters open.");
 
-            windowMark.SetInteractable(true);
-            ui.Hint("Look at the glowing window and pull the trigger (or hold your gaze) to go there");
-            yield return WaitFor(windowMark, 45f);
+            windowMark.SetInteractable(true);                // glowing marker only
+            ui.Hint("Walk to the glowing window with the LEFT STICK (WASD on a keyboard)");
+            rig.smoothMove = true;
+            while (true)                                     // continues only once the player has actually walked up to the window
+            {
+                Vector3 dw = rig.HeadPos - aWindow.position; dw.y = 0f;
+                if (dw.magnitude < 1.0f) break;
+                yield return null;
+            }
             windowMark.SetInteractable(false);
             ui.ClearHint();
             sfx.Play2D(sfx.click, 0.6f);
-            yield return rig.BlinkTo(aWindow, rig.eyeHeight);
 
             yield return Line("", "Let me close it before it wakes the whole house.");
             shutterPick.SetInteractable(true);
@@ -498,7 +506,7 @@ namespace DarkAwakening
         {
             if (photoRenderer == null || rig == null || rig.head == null) yield break;
             Material m1;
-            GameObject q1 = MakeCard("PhotoFlash", photoRenderer, new Vector3(-0.20f, 0.10f, 0.85f), new Vector3(0.50f, 0.398f, 1f), 3f, out m1);
+            GameObject q1 = MakeCard("PhotoFlash", photoRenderer, new Vector3(-0.92f, 0.04f, 1.6f), new Vector3(0.72f, 0.573f, 1f), 3f, out m1);
             float t = 0f;
             while (t < seconds)
             {
@@ -581,10 +589,7 @@ namespace DarkAwakening
                 hp.pick.Activated += hp.handler;
                 hp.pick.SetInteractable(true);
             }
-            rig.freeTeleport = true;
-            float t = 0f;
-            while (chosenHide == null && t < timeout) { t += Time.deltaTime; yield return null; }
-            rig.freeTeleport = false;
+            while (chosenHide == null) yield return null;   // no timeout: the player must pick a hiding place
             foreach (HidePlace hp in hidePlaces) { hp.pick.Activated -= hp.handler; hp.pick.SetInteractable(false); }
             if (chosenHide == null) chosenHide = hidePlaces[0];
         }
@@ -609,9 +614,11 @@ namespace DarkAwakening
             yield return ChooseHide(60f);
             HidePlace hp1 = chosenHide;
             ui.ClearHint();
+            rig.moveLocked = true;
             yield return rig.BlinkTo(hp1.anchor, 0.80f);
             yield return HideSequence(13f, false, hp1);
             yield return rig.RaiseEye(rig.transform.position.y, aBed.position.y + rig.eyeHeight, 1.2f);   // stand back up, no teleport
+            rig.moveLocked = false;
 
             // panel 4: spot the candles in the family altar room and walk there
             yield return Line("", "<i>(silence)</i>");
@@ -649,9 +656,11 @@ namespace DarkAwakening
             yield return ChooseHide(60f);
             HidePlace hp2 = chosenHide;
             ui.ClearHint();
+            rig.moveLocked = true;
             yield return rig.BlinkTo(hp2.anchor, 0.80f);
             yield return HideSequence(9f, false, hp2);
             yield return rig.RaiseEye(rig.transform.position.y, aBed.position.y + rig.eyeHeight, 1.2f);   // stand back up, no teleport
+            rig.moveLocked = false;
 
             yield return Line("", "Wait... the plant hanging by the hearth. The jujube thorns!");
             yield return Line("", "Grandmother said spirits fear their thorns.");
@@ -815,7 +824,6 @@ namespace DarkAwakening
                 fearTarget = Mathf.Lerp(0.75f, 0.5f, progress);
                 if (progress > 0.05f && Time.frameCount % 45 == 0) rig.Shake(0.008f, 0.2f);
                 if (t > 14f && !hintedMore) { hintedMore = true; ui.Hint(hintText + "  -  keep aiming at her face, or shake to throw"); }
-                if (t > 40f) progress = 1f;                // never leave the player stuck
                 yield return null;
             }
             ui.ClearHint();
@@ -915,15 +923,23 @@ namespace DarkAwakening
         IEnumerator Ending()
         {
             rig.smoothMove = false;
-            yield return rig.FadeTo(1f, 1.4f);
-            rig.SnapTo(aWindow, rig.eyeHeight);
-            ShutterAngle = 0f;
+            rig.moveLocked = true;
+            // slow fade to black, a title card, then a slow fade in on the window at dawn (no abrupt cut)
             fearTarget = 0f;
+            sfx.Bed2D("heart", sfx.heartbeat, 0f, 2.0f);
+            sfx.Bed2D("wind", sfx.wind, 0f, 3.0f);
+            yield return rig.FadeTo(1f, 2.6f);
+            rig.SnapTo(aWindow, rig.eyeHeight);              // moved while the screen is fully black
+            ui.ShowCenter("<size=130%>Dawn...</size>", 1.8f);
+            ShutterAngle = 0f;
             StartCoroutine(MoodTo(moodDawn, 16f));
             sfx.Bed2D("night", sfx.birds, 0.55f, 5f);
             sfx.Music(sfx.musicDawn, 0.9f, 4f);
-            yield return Wait(1.0f);
-            yield return rig.FadeTo(0f, 2.5f);
+            yield return Wait(2.6f);
+            ui.HideCenter();
+            yield return Wait(1.2f);
+            yield return rig.FadeTo(0f, 4.0f);
+            rig.moveLocked = false;
             StartCoroutine(SetShutters(95f, 7f, false));
             yield return Line("", "<i>(birds begin to sing)</i>");
             yield return Line("", "The first light of dawn. The field is empty. She is gone.");
@@ -934,7 +950,6 @@ namespace DarkAwakening
             ui.ShowChoice("The village is waking up. What do you do?", "Denounce her", "Say nothing", delegate (int c) { choice = c; });
             while (choice < 0) yield return null;
             ui.ClearHint();
-            sfx.Play2D(sfx.click, 0.8f);
         }
 
         // -------------------------------------------------------------- CONCLUSION
@@ -958,8 +973,7 @@ namespace DarkAwakening
                       "You told no one.\n\n" +
                       "The next morning, " + Girl + " was gone.\n" +
                       "Days later you learned she had taken her own life,\nso that she could never hurt her friends again.\n\n" +
-                      "The nights stayed quiet.\n<i>You never forgave yourself.</i>\n\n" +
-                      "<size=55%><color=#B8B8B8>If you are struggling, you are not alone. Please reach out to someone you trust or a local helpline.</color></size>";
+                      "The nights stayed quiet.\n<i>You never forgave yourself.</i>";
             }
             ui.ShowCenter(txt, 2.2f);
             yield return Wait(14f);
