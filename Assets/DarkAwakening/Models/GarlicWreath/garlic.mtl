@@ -1,0 +1,12 @@
+newmtl wreath
+Kd 1 1 1
+map_Kd wreath_albedo.jpg
+
+newmtl garlic
+Kd 1 1 1
+map_Kd garlic_albedo.jpg
+
+newmtl root
+Kd 1 1 1
+map_Kd root_albedo.jpg
+

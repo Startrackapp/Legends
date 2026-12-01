@@ -15,6 +15,8 @@ namespace DarkAwakening
         public Light glow;
         public Transform glowTransform;     // follows the head, on the side facing the player
         public Transform auraTransform;     // soft red halo behind the head, facing the player
+        public Transform chestTransform;    // dim coloured orb inside her torso, fades in when she appears
+        Material chestMat; Color chestBase; float chestT;
         public Vector3 headOffset = new Vector3(0f, 1.47f, 0f);
         public float bobAmplitude = 0.05f;
         public float modelYawOffset = 0f;       // tweak in the Inspector if she faces the wrong way
@@ -25,14 +27,21 @@ namespace DarkAwakening
         float seed;
         float intensityTarget = 1f;
 
+        public bool showOrbs = false;       // false = no halo behind the head (the dim torso orb is always shown)
+
         void Awake()
         {
             seed = Random.value * 20f;
+            if (!showOrbs)
+            {
+                if (auraTransform != null) auraTransform.gameObject.SetActive(false);     // the halo behind the head stays off; the torso orb stays
+            }
             if (model != null) model.localRotation = Quaternion.Euler(-90f, modelYawOffset, 0f);
         }
 
         public void Show(bool v)
         {
+            if (v && !gameObject.activeSelf) chestT = 0f;      // the torso glow fades in each time she arrives
             gameObject.SetActive(v);
             if (v) Play("idle");
         }
@@ -67,20 +76,36 @@ namespace DarkAwakening
                 float d = toCam.magnitude;
                 Vector3 dir = d > 0.01f ? toCam / d : Vector3.back;
                 // light sits in front of her face (towards the player), never beyond the player
-                if (glowTransform != null) glowTransform.position = basePos + dir * Mathf.Min(0.35f, d * 0.5f) + Vector3.up * 0.04f;
+                if (glowTransform != null) glowTransform.position = basePos + dir * Mathf.Min(0.10f, d * 0.3f) + Vector3.up * 0.04f;   // stays on her face, never near the player
                 if (auraTransform != null)
                 {
                     auraTransform.position = basePos - dir * 0.12f;
                     // the halo only shows when she is close: far away it would read as a red disc at the window
                     if (auraMat == null) { Renderer ar = auraTransform.GetComponent<Renderer>(); if (ar != null) { auraMat = ar.material; auraBase = auraMat.color; } }
-                    if (auraMat != null) { Color ac = auraBase; ac.a *= Mathf.Clamp01(1.25f - d / 6f); auraMat.color = ac; }
+                    if (auraMat != null) { Color ac = auraBase; ac.a *= Mathf.Clamp01(1.3f - d / 4.5f); auraMat.color = ac; }
                     auraTransform.rotation = Quaternion.LookRotation(auraTransform.position - cam.transform.position, Vector3.up);
+                }
+            }
+            if (chestTransform != null)
+            {
+                chestT += Time.deltaTime;
+                chestTransform.position = transform.TransformPoint(new Vector3(0f, headOffset.y - 0.49f, 0.05f));
+                if (cam != null) chestTransform.rotation = Quaternion.LookRotation(chestTransform.position - cam.transform.position, Vector3.up);
+                if (chestMat == null) { Renderer cr = chestTransform.GetComponent<Renderer>(); if (cr != null) { chestMat = cr.material; chestBase = chestMat.color; } }
+                if (chestMat != null)
+                {
+                    float d2 = cam != null ? (cam.transform.position - chestTransform.position).magnitude : 3f;
+                    float fade = Mathf.SmoothStep(0f, 1f, chestT / 1.8f) * Mathf.Clamp01(1.25f - d2 / 6f);
+                    float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 2.1f + seed);
+                    Color cc = chestBase; cc.a *= fade * pulse; chestMat.color = cc;
                 }
             }
             if (glow != null)
             {
                 float f = 0.8f + 0.2f * Mathf.PerlinNoise(Time.time * 6f, seed);
-                glow.intensity = Mathf.Lerp(glow.intensity, 2.2f * intensityTarget * f, 1f - Mathf.Exp(-8f * Time.deltaTime));
+                float dp = cam != null ? (cam.transform.position - basePos).magnitude : 3f;
+                float near = Mathf.Lerp(0.45f, 1f, Mathf.Clamp01((dp - 1.0f) / 3f));          // the closer she is to the player, the less she lights the room
+                glow.intensity = Mathf.Lerp(glow.intensity, 3.4f * intensityTarget * f * near, 1f - Mathf.Exp(-8f * Time.deltaTime));
             }
         }
 

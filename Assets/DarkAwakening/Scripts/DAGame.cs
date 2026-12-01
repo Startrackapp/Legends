@@ -110,11 +110,11 @@ namespace DarkAwakening
         void Awake()
         {
             moodBlack = MakeMood(Color.black, Color.black, 0.03f, Color.black, 0f, Color.black, 0f, 0f, 0f);
-            moodNight = MakeMood(new Color(0.26f, 0.31f, 0.44f), new Color(0.10f, 0.14f, 0.21f), 0.015f,
-                                 new Color(0.09f, 0.13f, 0.26f), 1.0f, new Color(0.62f, 0.74f, 1f), 1.25f, 0f, 0f);
-            moodDark = MakeMood(new Color(0.14f, 0.18f, 0.28f), new Color(0.07f, 0.10f, 0.16f), 0.019f,
-                                new Color(0.06f, 0.09f, 0.2f), 1.0f, new Color(0.55f, 0.68f, 1f), 0.9f, 0f, 0f);
-            moodDawn = MakeMood(new Color(0.40f, 0.33f, 0.30f), new Color(0.72f, 0.50f, 0.40f), 0.016f,
+            moodNight = MakeMood(new Color(0.19f, 0.22f, 0.32f), new Color(0.08f, 0.11f, 0.17f), 0.026f,
+                                 new Color(0.07f, 0.10f, 0.20f), 0.9f, new Color(0.62f, 0.74f, 1f), 0.85f, 0f, 0f);
+            moodDark = MakeMood(new Color(0.10f, 0.13f, 0.20f), new Color(0.05f, 0.07f, 0.12f), 0.030f,
+                                new Color(0.05f, 0.07f, 0.15f), 0.9f, new Color(0.55f, 0.68f, 1f), 0.6f, 0f, 0f);
+            moodDawn = MakeMood(new Color(0.40f, 0.33f, 0.30f), new Color(0.72f, 0.50f, 0.40f), 0.024f,
                                 new Color(1f, 0.62f, 0.42f), 1.5f, new Color(0.7f, 0.75f, 1f), 0f, 1.15f, 2.2f);
             current = moodBlack;
         }
@@ -463,24 +463,26 @@ namespace DarkAwakening
             sfx.Bed2D("wind", sfx.wind, 0.10f, 2.5f);
             yield return Wait(0.8f);
 
+            // she slides in from behind the wall (outside the window's field of view), so she never pops into view,
+            // and she starts close: only a short drift before she reaches the window
+            Vector3 spawn = krasueMid.position + new Vector3(3.8f, -0.1f, 0.6f);
             krasue.Show(true);
             krasue.SetGlow(0.7f);
-            krasue.PlaceHead(krasueFar.position, (aWindow.position - krasueFar.position));
-            sfx.Play3D(sfx.scream, krasueFar.position, 0.35f, 0.9f, 60f);
-            yield return Line("", "<i>(a faint, drawn-out wail)</i>");
-            yield return Line("", "...What is that, floating out in the field?");
-
+            krasue.PlaceHead(spawn, rig.HeadPos - spawn);
+            sfx.Play3D(sfx.scream, spawn, 0.35f, 0.9f, 60f);
             fearTarget = 0.45f;
-            Coroutine approach = StartCoroutine(krasue.MoveHead(krasueMid.position, 7.5f));
+            Coroutine approach = StartCoroutine(krasue.MoveHead(krasueMid.position, 3.4f));
+            krasue.SetFacing(rig.HeadPos - krasueMid.position, false);
             sfx.Play3D(sfx.whisper, krasueMid.position, 0.6f, 1f, 40f);
-            yield return Wait(4.5f);
+            yield return Line("", "<i>(a faint, drawn-out wail)</i>");
+            yield return Line("", "...Something is moving out there.");
             // she drifts right up to the window so the player can see her face clearly (the "zoom")
             StopCoroutine(approach);
             Vector3 near = krasueWindow.position + new Vector3(0f, 0f, -0.1f);
             krasue.SetFacing(rig.HeadPos - near, false);
             krasue.SetGlow(1.3f);
-            StartCoroutine(krasue.MoveHead(near, 3.0f));
-            yield return Wait(3.2f);
+            StartCoroutine(krasue.MoveHead(near, 2.4f));
+            yield return Wait(2.6f);
             fearTarget = 0.7f;
             StartCoroutine(PhotoFlash(5.5f));
             yield return Line("", "Those eyes... It is " + Girl + ". My friend " + Girl + ".");
@@ -868,6 +870,7 @@ namespace DarkAwakening
             Vector3[] faces = { doorZone.facing, wallZone.facing, Vector3.back };
             if (place != null && place.spots != null) { spots = place.spots; faces = place.faces; }
             float timer = 0f, looked = 0f, nextMove = 0f;
+            bool pressureHint = false, whispered = false;
             int notices = 0, idx = 0;
             krasue.Show(true);
             krasue.SetGlow(1.2f);
@@ -890,6 +893,23 @@ namespace DarkAwakening
                 float angle = Vector3.Angle(rig.head.forward, to);
                 bool looking = angle < 30f;
                 if (looking) looked += dt; else looked = Mathf.Max(0f, looked - dt * 0.6f);
+                float lookK = Mathf.Clamp01(looked / 1.4f);
+                if (looking)
+                {
+                    // pressure: she feels the player's gaze. She turns toward them, glows brighter, the heartbeat races, the view trembles, a whisper creeps in
+                    krasue.SetFacing(rig.HeadPos - krasue.HeadPosition, false);
+                    krasue.SetGlow(1.2f + 1.1f * lookK);
+                    fearTarget = Mathf.Max(fearTarget, Mathf.Lerp(0.75f, 1f, lookK));
+                    if (!pressureHint) { pressureHint = true; ui.Hint("<color=#FF6A5A>She can feel you looking... LOOK AWAY!</color>"); }
+                    if (!whispered && looked > 0.35f) { whispered = true; sfx.Play3D(sfx.whisper, krasue.HeadPosition, 0.8f, 1f, 30f); }
+                    if (Time.frameCount % 6 == 0) rig.Shake(0.004f + 0.012f * lookK, 0.12f);
+                }
+                else
+                {
+                    if (pressureHint) { pressureHint = false; ui.Hint("Stay still. Do not look at the door or the windows."); }
+                    whispered = false;
+                    krasue.SetGlow(1.2f);
+                }
                 if (looked > 1.4f && notices < 2)
                 {
                     notices++;

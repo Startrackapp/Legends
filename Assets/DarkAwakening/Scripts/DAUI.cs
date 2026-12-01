@@ -212,6 +212,11 @@ namespace DarkAwakening
         public IEnumerator SayWait(string speaker, string text)
         {
             Say(speaker, text);
+            if (nextRoot != null && subtitle != null)       // keep a clear gap between the sentence and the button, whatever its height
+            {
+                float hgt = Mathf.Max(0.07f, subtitle.preferredHeight);
+                nextRoot.transform.localPosition = new Vector3(0f, -(hgt * 0.5f + 0.27f), 0f);
+            }
             nextPressed = false;
             yield return new WaitForSeconds(0.6f);          // short guard: a late press cannot skip a sentence unread
             if (nextRoot != null) nextRoot.SetActive(true);

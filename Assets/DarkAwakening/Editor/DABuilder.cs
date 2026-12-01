@@ -41,7 +41,7 @@ namespace DarkAwakening.EditorTools
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath);
         }
 
-        const int BuildVersion = 32;                       // bump to make the scene rebuild itself once after an update
+        const int BuildVersion = 41;                       // bump to make the scene rebuild itself once after an update
         static string DoneKey { get { return "DA_autobuild_done_" + BuildVersion; } }
 
         [InitializeOnLoadMethod]
@@ -141,8 +141,8 @@ namespace DarkAwakening.EditorTools
             Material erawanMat = Lit("erawan", Tex("Procedural/erawan_albedo.png"), Tex("Procedural/erawan_normal.png"), 0f, 0.55f, Color.white);
             Material faceMat = Unlit("krasueface", Tex("Procedural/krasue_face.png"), new Color(1f, 1f, 1f, 0f), 8, 10, 3501);
             Material subBg = Unlit("subbg", Tex("Procedural/dot.png"), new Color(0f, 0f, 0f, 0.6f), 8, 10, 4008);
-            Material btnA = Unlit("btnA", Tex("Procedural/dot.png"), new Color(0.70f, 0.13f, 0.11f, 1f), 8, 10, 4008);
-            Material btnB = Unlit("btnB", Tex("Procedural/dot.png"), new Color(0.13f, 0.46f, 0.52f, 1f), 8, 10, 4008);
+            Material btnA = Unlit("btnA", Tex("Procedural/dot.png"), new Color(0.62f, 0.12f, 0.14f, 1f), 8, 10, 4008);
+            Material btnB = Unlit("btnB", Tex("Procedural/dot.png"), new Color(0.05f, 0.13f, 0.42f, 1f), 8, 10, 4008);
             Material tmpOverlay = MakeTmpOverlay();
 
             Material skyMat = new Material(Shader.Find("Skybox/Panoramic"));
@@ -153,11 +153,11 @@ namespace DarkAwakening.EditorTools
 
             // ---- render settings
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.26f, 0.31f, 0.44f);
+            RenderSettings.ambientLight = new Color(0.19f, 0.22f, 0.32f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.10f, 0.14f, 0.21f);
-            RenderSettings.fogDensity = 0.015f;
+            RenderSettings.fogDensity = 0.026f;
             RenderSettings.skybox = skyMat;
             RenderSettings.reflectionIntensity = 0.25f;
 
@@ -243,30 +243,40 @@ namespace DarkAwakening.EditorTools
             glowGo.transform.SetParent(krasueRoot.transform, false);
             glowGo.transform.localPosition = new Vector3(0f, 1.5f, 0.45f);
             Light kl = glowGo.AddComponent<Light>();
-            kl.type = LightType.Point; kl.color = new Color(1f, 0.1f, 0.06f); kl.range = 6f; kl.intensity = 0f; kl.shadows = LightShadows.None;
+            kl.type = LightType.Point; kl.color = new Color(1f, 0.1f, 0.06f); kl.range = 5.5f; kl.intensity = 0f; kl.shadows = LightShadows.None;
             krasue.glow = kl;
             krasue.glowTransform = glowGo.transform;
             // red aura halo around the head (additive soft glow, always facing the player)
-            Material auraMat = Unlit("kaura", Tex("Procedural/glow.png"), new Color(1f, 0.08f, 0.05f, 0.4f), 4, 1, 3100);
+            Material auraMat = Unlit("kaura", Tex("Procedural/glow.png"), new Color(1f, 0.08f, 0.05f, 0.26f), 4, 1, 3100);
             GameObject aura = GameObject.CreatePrimitive(PrimitiveType.Quad);
             aura.name = "KrasueAura"; Strip(aura);
             aura.transform.SetParent(krasueRoot.transform, false);
             aura.transform.localPosition = new Vector3(0f, 1.47f, 0.12f);
-            aura.transform.localScale = new Vector3(0.9f, 0.9f, 1f);
+            aura.transform.localScale = new Vector3(0.7f, 0.7f, 1f);
             aura.GetComponent<Renderer>().sharedMaterial = auraMat;
             aura.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             krasue.auraTransform = aura.transform;
+            // soft coloured orb inside her torso (fades in when she arrives; deliberately dim)
+            Material chestMat = Unlit("kchest", Tex("Procedural/glow.png"), new Color(1f, 0.07f, 0.05f, 0.32f), 4, 1, 3101);
+            GameObject chest = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            chest.name = "KrasueChestGlow"; Strip(chest);
+            chest.transform.SetParent(krasueRoot.transform, false);
+            chest.transform.localPosition = new Vector3(0f, 0.98f, 0.05f);
+            chest.transform.localScale = new Vector3(0.55f, 0.55f, 1f);
+            chest.GetComponent<Renderer>().sharedMaterial = chestMat;
+            chest.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            krasue.chestTransform = chest.transform;
             krasueRoot.SetActive(false);
 
-            Transform krasueFar = Anchor("Krasue_Far", systems.transform, new Vector3(-1.6f, 1.3f, 17f), 0f);
-            Transform krasueMid = Anchor("Krasue_Mid", systems.transform, new Vector3(-0.6f, 1.5f, 6.2f), 0f);
-            Transform krasueWindow = Anchor("Krasue_Window", systems.transform, new Vector3(-0.6f, 1.45f, 2.4f), 0f);
+            Transform krasueFar = Anchor("Krasue_Far", systems.transform, new Vector3(-1.6f, 1.6f, 17f), 0f);
+            Transform krasueMid = Anchor("Krasue_Mid", systems.transform, new Vector3(-0.6f, 1.8f, 4.0f), 0f);
+            Transform krasueWindow = Anchor("Krasue_Window", systems.transform, new Vector3(-0.6f, 1.75f, 2.4f), 0f);
 
             // repel zones (vents)
             DARepelZone doorZone = MakeZone("Zone_DoorVent", props, new Vector3(2.44f, 1.6f, -0.5f), new Vector3(0.3f, 0.36f, 0.62f), new Vector3(3.05f, 1.6f, -0.5f), new Vector3(-1f, 0f, 0f), DARepelZone.Need.Fire);
-            DARepelZone windowZone = MakeZone("Zone_Window", props, new Vector3(-0.6f, 1.45f, 2.22f), new Vector3(1.1f, 0.9f, 0.3f), new Vector3(-0.6f, 1.45f, 2.38f), new Vector3(0f, 0f, -1f), DARepelZone.Need.Fire);
-            DARepelZone westZone = MakeZone("Zone_WestWindow", props, new Vector3(-5.88f, 1.45f, 0f), new Vector3(0.3f, 0.9f, 1.1f), new Vector3(-6.08f, 1.45f, 0f), new Vector3(1f, 0f, 0f), DARepelZone.Need.Fire);
-            DARepelZone kitchenZone = MakeZone("Zone_KitchenWindow", props, new Vector3(0.3f, 1.45f, -5.52f), new Vector3(1.0f, 0.9f, 0.3f), new Vector3(0.3f, 1.45f, -5.7f), new Vector3(0f, 0f, 1f), DARepelZone.Need.Thorns);
+            DARepelZone windowZone = MakeZone("Zone_Window", props, new Vector3(-0.6f, 1.75f, 2.22f), new Vector3(1.1f, 0.9f, 0.3f), new Vector3(-0.6f, 1.75f, 2.38f), new Vector3(0f, 0f, -1f), DARepelZone.Need.Fire);
+            DARepelZone westZone = MakeZone("Zone_WestWindow", props, new Vector3(-5.88f, 1.75f, 0f), new Vector3(0.3f, 0.9f, 1.1f), new Vector3(-6.08f, 1.75f, 0f), new Vector3(1f, 0f, 0f), DARepelZone.Need.Fire);
+            DARepelZone kitchenZone = MakeZone("Zone_KitchenWindow", props, new Vector3(0.3f, 1.75f, -5.52f), new Vector3(1.0f, 0.9f, 0.3f), new Vector3(0.3f, 1.75f, -5.7f), new Vector3(0f, 0f, 1f), DARepelZone.Need.Thorns);
             DARepelZone wallZone = MakeZone("Zone_WallVent", props, new Vector3(1.1f, 1.6f, 2.0f), new Vector3(0.62f, 0.36f, 0.3f), new Vector3(1.1f, 1.6f, 2.72f), new Vector3(0f, 0f, -1f), DARepelZone.Need.Thorns);
 
             // ---- lights
@@ -292,7 +302,7 @@ namespace DarkAwakening.EditorTools
             candleGo.transform.SetParent(props, false);
             candleGo.transform.position = new Vector3(1.068f, 1.06f, 1.635f);
             Light cl = candleGo.AddComponent<Light>();
-            cl.type = LightType.Point; cl.color = new Color(1f, 0.62f, 0.3f); cl.range = 8f; cl.intensity = 2.2f; cl.shadows = LightShadows.None;
+            cl.type = LightType.Point; cl.color = new Color(1f, 0.62f, 0.3f); cl.range = 7f; cl.intensity = 1.6f; cl.shadows = LightShadows.None;
             DALightFlicker candleFlicker = candleGo.AddComponent<DALightFlicker>();
             candleFlicker.target = cl; candleFlicker.baseIntensity = 2.2f; candleFlicker.amount = 0.25f; candleFlicker.fadeSpeed = 4f;
             GameObject candleFlame = MakeFlame("CandleFlame", candleGo.transform, flameMat, new Vector3(0f, -0.012f, 0f));
@@ -300,25 +310,25 @@ namespace DarkAwakening.EditorTools
             candleFlicker.SetFlameBase(0.045f, 0.085f);
 
             // soft interior fill so the room is readable (oil-lamp glow from the ceiling)
-            Light fill = NewLight("RoomFill", houseRoot.transform, LightType.Point, new Color(1f, 0.78f, 0.58f), 1.6f);
+            Light fill = NewLight("RoomFill", houseRoot.transform, LightType.Point, new Color(1f, 0.78f, 0.58f), 1.05f);
             fill.transform.position = new Vector3(0.1f, 2.3f, 0.3f);
             fill.range = 9f; fill.shadows = LightShadows.None;
-            Light fill2 = NewLight("RoomFillBed", houseRoot.transform, LightType.Point, new Color(0.72f, 0.82f, 1f), 1.1f);
+            Light fill2 = NewLight("RoomFillBed", houseRoot.transform, LightType.Point, new Color(0.72f, 0.82f, 1f), 0.7f);
             fill2.transform.position = new Vector3(-1.4f, 2.1f, -0.4f);
             fill2.range = 7f; fill2.shadows = LightShadows.None;
-            Light fill3 = NewLight("RoomFillTable", houseRoot.transform, LightType.Point, new Color(1f, 0.74f, 0.5f), 1.0f);
+            Light fill3 = NewLight("RoomFillTable", houseRoot.transform, LightType.Point, new Color(1f, 0.74f, 0.5f), 0.65f);
             fill3.transform.position = new Vector3(1.5f, 2.2f, 1.1f);
             fill3.range = 7f; fill3.shadows = LightShadows.None;
             // altar room, kitchen: dim warm fill, stove embers, cold moon glow at the new windows
-            Light fillW = NewLight("RoomFillAltar", houseRoot.transform, LightType.Point, new Color(1f, 0.76f, 0.54f), 1.1f);
+            Light fillW = NewLight("RoomFillAltar", houseRoot.transform, LightType.Point, new Color(1f, 0.76f, 0.54f), 0.75f);
             fillW.transform.position = new Vector3(-4.2f, 2.1f, 0.3f); fillW.range = 6.5f; fillW.shadows = LightShadows.None;
-            Light fillK = NewLight("RoomFillKitchen", houseRoot.transform, LightType.Point, new Color(1f, 0.72f, 0.5f), 1.0f);
+            Light fillK = NewLight("RoomFillKitchen", houseRoot.transform, LightType.Point, new Color(1f, 0.72f, 0.5f), 0.65f);
             fillK.transform.position = new Vector3(0f, 2.1f, -3.9f); fillK.range = 7.5f; fillK.shadows = LightShadows.None;
-            Light embers = NewLight("StoveEmbers", houseRoot.transform, LightType.Point, new Color(1f, 0.38f, 0.12f), 1.2f);
+            Light embers = NewLight("StoveEmbers", houseRoot.transform, LightType.Point, new Color(1f, 0.38f, 0.12f), 0.95f);
             embers.transform.position = new Vector3(1.8f, 0.75f, -4.7f); embers.range = 3.2f; embers.shadows = LightShadows.None;
-            Light glowW = NewLight("MoonGlowWest", houseRoot.transform, LightType.Point, new Color(0.5f, 0.62f, 1f), 0.5f);
+            Light glowW = NewLight("MoonGlowWest", houseRoot.transform, LightType.Point, new Color(0.5f, 0.62f, 1f), 0.3f);
             glowW.transform.position = new Vector3(-5.2f, 1.5f, 0f); glowW.range = 3.5f; glowW.shadows = LightShadows.None;
-            Light glowK = NewLight("MoonGlowKitchen", houseRoot.transform, LightType.Point, new Color(0.5f, 0.62f, 1f), 0.5f);
+            Light glowK = NewLight("MoonGlowKitchen", houseRoot.transform, LightType.Point, new Color(0.5f, 0.62f, 1f), 0.3f);
             glowK.transform.position = new Vector3(0.3f, 1.5f, -4.8f); glowK.range = 3.5f; glowK.shadows = LightShadows.None;
             if (interiorLayer >= 0)
             {
@@ -501,6 +511,11 @@ namespace DarkAwakening.EditorTools
             Place("WoodCarving", "woodcarving", "WoodCarving", parent, new Vector3(-2.47f, 1.7f, -0.3f), new Vector3(0f, -90f, 0f), 1f);
             // worn wooden bench against the kitchen's south wall
             Place("Bench", "bench", "WornWoodenBench", parent, new Vector3(-1.1f, 0f, -5.015f), Vector3.zero, 0.5f);
+            // dried chili bunches hanging from the kitchen beam (replace the three flat red strips)
+            Place("DriedChili", "chili", "ChiliHanger0", parent, new Vector3(-1.75f, 2.45f, -3.3f), new Vector3(0f, 20f, 0f), 0.85f);
+            Place("DriedChili", "chili", "ChiliHanger1", parent, new Vector3(-1.3f, 2.45f, -3.3f), new Vector3(0f, -35f, 0f), 0.78f);
+            Place("GarlicWreath", "garlic", "GarlicWreath0", parent, new Vector3(-0.95f, 2.08f, -3.3f), new Vector3(0f, 15f, 0f), 1.4f);
+            Place("GarlicWreath", "garlic", "GarlicWreath1", parent, new Vector3(-0.62f, 2.08f, -3.3f), new Vector3(0f, -40f, 0f), 1.25f);
         }
 
         static void WallN(Transform p, Material m, float x0, float x1, float y0, float y1)
@@ -783,6 +798,27 @@ namespace DarkAwakening.EditorTools
                 fly.rend = f.GetComponent<Renderer>();
             }
 
+            // ---- ground mist: big soft drifting layers just under the floor level (never visible inside the house)
+            {
+                Material mistMat = Unlit("mist", Tex("Procedural/dot_mist.png"), new Color(0.56f, 0.64f, 0.80f, 0.20f), 4, 10, 3050);
+                GameObject mistRoot = new GameObject("Mist");
+                mistRoot.transform.SetParent(parent, false);
+                float[] mistY = { GY + 0.15f, GY + 0.45f, GY + 0.75f, GY + 1.05f };
+                float[] mistSpin = { 0.35f, -0.28f, 0.22f, -0.4f };
+                for (int mi = 0; mi < mistY.Length; mi++)
+                {
+                    GameObject mq = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    mq.name = "MistLayer" + mi; Strip(mq);
+                    mq.transform.SetParent(mistRoot.transform, false);
+                    mq.transform.position = new Vector3(-4f + mi * 3f, mistY[mi], 6f - mi * 4f);
+                    mq.transform.rotation = Quaternion.Euler(90f, mi * 47f, 0f);
+                    mq.transform.localScale = new Vector3(150f, 150f, 1f);
+                    mq.GetComponent<Renderer>().sharedMaterial = mistMat;
+                    mq.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    DAMist dm = mq.AddComponent<DAMist>(); dm.degreesPerSecond = mistSpin[mi];
+                }
+            }
+
             // ---- the neighbour's stilt house (Isan style) with a warm lamp
             Place("IsanHouse", "isanhouse", "NeighbourHouse", parent, new Vector3(-3.5f, -1.5f, 25f), new Vector3(0f, 180f, 0f), 1f);   // straight ahead through the window
             // more houses of the same model: the village seen through the main (north) window
@@ -947,7 +983,15 @@ namespace DarkAwakening.EditorTools
             nextRoot.transform.localPosition = new Vector3(0f, -0.19f, 0f);
             nextRoot.transform.localScale = Vector3.one * 0.5f;
             DAInteractable nextBtn = MakeButton("ButtonNext", nextRoot.transform, Vector3.zero, btnB, tmpOverlay, out TextMeshPro nextTxt);
-            nextTxt.text = "NEXT  >";
+            nextTxt.text = "Next";
+            nextTxt.transform.localPosition = new Vector3(-0.07f, 0f, -0.01f);
+            GameObject arrowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);       // white arrow icon, right of the label
+            arrowGo.name = "Arrow"; Strip(arrowGo);
+            arrowGo.transform.SetParent(nextBtn.transform.Find("Cap"), false);
+            arrowGo.transform.localPosition = new Vector3(0.16f, 0f, -0.01f);
+            arrowGo.transform.localScale = new Vector3(0.11f, 0.11f, 1f);
+            arrowGo.GetComponent<Renderer>().sharedMaterial = Unlit("btnArrow", Tex("Procedural/dot_arrow.png"), Color.white, 8, 10, 4009);
+            arrowGo.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             ui.nextRoot = nextRoot; ui.nextBtn = nextBtn; ui.nextText = nextTxt;
             nextRoot.SetActive(false);
             st.alpha = 0f; ht.alpha = 0f; sbg.enabled = false; hbg.enabled = false;
@@ -977,19 +1021,14 @@ namespace DarkAwakening.EditorTools
             GameObject b = new GameObject(name);
             b.transform.SetParent(parent, false);
             b.transform.localPosition = pos;
-            // a real push-button: drop shadow, gold rim, glossy domed cap (the cap sinks when pressed, brightens when hovered)
-            Material shadowMat = Unlit("btnShadow", Tex("Procedural/dot_btnframe.png"), new Color(0f, 0f, 0f, 0.55f), 8, 10, 4006);
-            Material rimMat = Unlit("btnRim", Tex("Procedural/dot_btnframe.png"), new Color(0.93f, 0.80f, 0.50f, 1f), 8, 10, 4007);
-            Material capMat = Unlit("btnCap_" + bg.name, Tex("Procedural/dot_btnface.png"), bg.color, 8, 10, 4008);
-            Material glossMat = Unlit("btnGloss", Tex("Procedural/dot_btngloss.png"), new Color(1f, 1f, 1f, 0.6f), 8, 10, 4009);
-            HeadlessQuad("Shadow", b.transform, new Vector3(0.014f, -0.024f, 0.012f), new Vector3(0.72f, 0.32f, 1f), shadowMat);
-            HeadlessQuad("Rim", b.transform, new Vector3(0f, 0f, 0.008f), new Vector3(0.70f, 0.30f, 1f), rimMat);
+            // flat pill button (navy by default, white bold label); the cap brightens when hovered and sinks briefly when pressed
+            Material capMat = Unlit("btnPill_" + bg.name, Tex("Procedural/dot_pill.png"), bg.color, 8, 10, 4008);
             GameObject cap = new GameObject("Cap");
             cap.transform.SetParent(b.transform, false);
-            Renderer fill = HeadlessQuad("Fill", cap.transform, new Vector3(0f, 0f, 0.003f), new Vector3(0.64f, 0.245f, 1f), capMat);
+            Renderer fill = HeadlessQuad("Fill", cap.transform, new Vector3(0f, 0f, 0.003f), new Vector3(0.70f, 0.30f, 1f), capMat);
             fill.gameObject.name = "Fill";
-            HeadlessQuad("Gloss", cap.transform, new Vector3(0f, 0.03f, 0f), new Vector3(0.60f, 0.17f, 1f), glossMat);
-            text = MakeTmp("Label", cap.transform, new Vector3(0f, 0f, -0.01f), 5.0f, new Vector2(0.62f, 0.24f), Color.white, tmpOverlay);
+            text = MakeTmp("Label", cap.transform, new Vector3(0f, 0f, -0.01f), 5.2f, new Vector2(0.62f, 0.24f), Color.white, tmpOverlay);
+            text.fontStyle = FontStyles.Bold;
             text.alpha = 1f;
             text.fontStyle = FontStyles.Bold;
             BoxCollider bc = b.AddComponent<BoxCollider>();
@@ -1356,7 +1395,7 @@ namespace DarkAwakening.EditorTools
                 }
             }
             Color tint = alb != null ? Color.white : col;
-            bool twoSided = asset == "Krasue" || asset == "Branch" || asset == "Garland" || cutout;
+            bool twoSided = asset == "Krasue" || asset == "Branch" || asset == "Garland" || asset == "DriedChili" || asset == "GarlicWreath" || cutout;
             Material m = Lit(ck, alb, nrm, metallic, smooth, tint, cutout, twoSided);
             cache[ck] = m;
             return m;
