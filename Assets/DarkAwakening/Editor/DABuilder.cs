@@ -41,7 +41,7 @@ namespace DarkAwakening.EditorTools
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath);
         }
 
-        const int BuildVersion = 41;                       // bump to make the scene rebuild itself once after an update
+        const int BuildVersion = 42;                       // bump to make the scene rebuild itself once after an update
         static string DoneKey { get { return "DA_autobuild_done_" + BuildVersion; } }
 
         [InitializeOnLoadMethod]
@@ -1063,15 +1063,56 @@ namespace DarkAwakening.EditorTools
             t.color = color;
             t.enableAutoSizing = false;
             t.rectTransform.sizeDelta = rect;
+            TMP_FontAsset gf = GameFont();
+            if (gf != null) t.font = gf;
             if (overlay != null) t.fontSharedMaterial = overlay;
             return t;
+        }
+
+        // game font: Sunday Society (Assets/DarkAwakening/Fonts), turned into a TextMeshPro SDF font asset on first use
+        static TMP_FontAsset gameFont;
+        static TMP_FontAsset GameFont()
+        {
+            if (gameFont != null) return gameFont;
+            string fp = Root + "/Fonts/SundaySociety_Demo.otf";
+            string ap = Root + "/Fonts/SundaySociety_SDF.asset";
+            TMP_FontAsset existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(ap);
+            if (existing != null) { gameFont = existing; return gameFont; }
+            if (!File.Exists(fp)) return null;
+            AssetDatabase.ImportAsset(fp, ImportAssetOptions.ForceSynchronousImport);
+            Font src = AssetDatabase.LoadAssetAtPath<Font>(fp);
+            if (src == null) { Debug.LogWarning("[DarkAwakening] Could not load font " + fp); return null; }
+            TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(src);
+            if (fa == null) { Debug.LogWarning("[DarkAwakening] Could not create the TMP font asset, default font used."); return null; }
+            fa.name = "SundaySociety_SDF";
+            AssetDatabase.CreateAsset(fa, ap);
+            if (fa.material != null) { fa.material.name = "SundaySociety_SDF Material"; AssetDatabase.AddObjectToAsset(fa.material, fa); }
+            if (fa.atlasTextures != null)
+                for (int i = 0; i < fa.atlasTextures.Length; i++)
+                    if (fa.atlasTextures[i] != null) { fa.atlasTextures[i].name = "SundaySociety_SDF Atlas " + i; AssetDatabase.AddObjectToAsset(fa.atlasTextures[i], fa); }
+            // pre-load the characters the game uses so nothing has to be generated while playing
+            string chars = "";
+            for (char c = (char)32; c <= (char)126; c++) chars += c;
+            chars += "\u00e9\u00e8\u00ea\u00e0\u00e7\u00f4\u00fb\u00ee\u00c9\u2019\u2018\u201c\u201d\u2026\u2014\u2013";
+            fa.TryAddCharacters(chars);
+            // characters missing from this font (arrows, symbols) fall back to the default TMP font
+            if (TMP_Settings.defaultFontAsset != null)
+            {
+                fa.fallbackFontAssetTable = new List<TMP_FontAsset>();
+                fa.fallbackFontAssetTable.Add(TMP_Settings.defaultFontAsset);
+            }
+            EditorUtility.SetDirty(fa);
+            AssetDatabase.SaveAssets();
+            gameFont = fa;
+            return gameFont;
         }
 
         static Material MakeTmpOverlay()
         {
             string path = Root + "/Materials/TMP_Overlay.mat";
             Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            TMP_FontAsset font = TMP_Settings.defaultFontAsset;
+            TMP_FontAsset font = GameFont();
+            if (font == null) font = TMP_Settings.defaultFontAsset;
             Shader sh = Shader.Find("TextMeshPro/Distance Field Overlay");
             if (font == null || sh == null) { Debug.LogWarning("[DarkAwakening] TMP default font or overlay shader missing, subtitles may be hidden behind walls."); return null; }
             if (m == null)
@@ -1080,11 +1121,12 @@ namespace DarkAwakening.EditorTools
                 m.shader = sh;
                 AssetDatabase.CreateAsset(m, path);
             }
+            else m.CopyPropertiesFromMaterial(font.material);       // follow the current font's atlas
             m.shader = sh;
             m.renderQueue = 4010;
             // crisper, more legible subtitles: sharper SDF edge, slight bold, thin dark outline
             if (m.HasProperty("_Sharpness")) m.SetFloat("_Sharpness", 0.6f);
-            if (m.HasProperty(ShaderUtilities.ID_FaceDilate)) m.SetFloat(ShaderUtilities.ID_FaceDilate, 0.12f);
+            if (m.HasProperty(ShaderUtilities.ID_FaceDilate)) m.SetFloat(ShaderUtilities.ID_FaceDilate, 0.04f);
             m.EnableKeyword("OUTLINE_ON");
             if (m.HasProperty(ShaderUtilities.ID_OutlineColor)) m.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0f, 0f, 0f, 1f));
             if (m.HasProperty(ShaderUtilities.ID_OutlineWidth)) m.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.16f);
@@ -1149,6 +1191,8 @@ namespace DarkAwakening.EditorTools
             lab.transform.SetParent(go.transform, false);
             lab.transform.localPosition = markerOffset + new Vector3(0f, 0.2f, 0f);
             TextMeshPro t = lab.AddComponent<TextMeshPro>();
+            TMP_FontAsset lf = GameFont();
+            if (lf != null) t.font = lf;
             t.text = label; t.fontSize = 2.6f; t.alignment = TextAlignmentOptions.Center; t.color = new Color(1f, 0.92f, 0.7f);
             t.rectTransform.sizeDelta = new Vector2(0.8f, 0.2f);
             it.labelText = t;

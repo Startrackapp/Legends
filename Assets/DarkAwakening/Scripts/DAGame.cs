@@ -325,7 +325,6 @@ namespace DarkAwakening
             yield return rig.FadeTo(0f, 1.2f);
 
             ui.ShowCenter("<size=150%><b>THE DARK AWAKENING</b></size>\n<size=70%>a VR horror demo  -  about 4 minutes  -  standing</size>\n\n" +
-                          "<size=60%><color=#B8B8B8>Contains horror themes.\nHeadphones recommended.</color></size>\n\n" +
                           "<size=75%><color=#E8C77A>Pull the trigger to begin</color></size>", 2.2f);
             sfx.Music(sfx.musicIntro, 0.5f, 3f);
             yield return rig.WaitForTrigger();
