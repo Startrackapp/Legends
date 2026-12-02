@@ -69,6 +69,18 @@ namespace DarkAwakening
         InputAction rPointPos, rPointRot, lPointPos, lPointRot;
         bool prevTrigger;
         bool useRight = true;
+
+        /// <summary>The hand that points (last one used), falling back to whichever controller is tracked.</summary>
+        public Transform PointerHand
+        {
+            get
+            {
+                Transform a = useRight ? rightHand : leftHand, b = useRight ? leftHand : rightHand;
+                if (a != null && a.gameObject.activeSelf) return a;
+                if (b != null && b.gameObject.activeSelf) return b;
+                return null;
+            }
+        }
         float yaw, pitch;                                   // desktop look
         float fovFearOffset;
         float shakeAmp, shakeT;
@@ -411,12 +423,13 @@ namespace DarkAwakening
         {
             if (vigMat != null)
             {
-                float a = Mathf.Clamp01(0.30f + Fear * 0.65f);
-                Color c = new Color(0.02f, 0f, 0f, a);
+                redK = Mathf.MoveTowards(redK, RedVignette, Time.deltaTime * 0.7f);
+                float a = Mathf.Clamp01(0.30f + Fear * 0.65f + redK * 0.30f);
+                Color c = Color.Lerp(new Color(0.02f, 0f, 0f, a), new Color(0.62f, 0.015f, 0.02f, a), redK);   // red shadow around the screen
                 vigMat.color = c;
                 // the quad is much larger than the field of view (its edge is always fully dark and out of sight);
                 // only the clear centre of the texture shrinks as fear grows, so no square frame is ever visible
-                float sc = Mathf.Lerp(1.0f, 0.68f, Fear);
+                float sc = Mathf.Lerp(1.0f, 0.68f, Fear) * Mathf.Lerp(1f, 0.82f, redK);
                 vignetteQuad.transform.localScale = new Vector3(sc * 2.4f, sc * 2.4f, 1f) * vigBaseScale;
             }
             if (grainMat != null && Time.frameCount % 2 == 0)
@@ -426,6 +439,8 @@ namespace DarkAwakening
         }
 
         public float vigBaseScale = 1f;
+        public float RedVignette { get; set; }                // 0..1: red shadow around the screen (used for the window scene)
+        float redK;
 
         public void SetFade(float v)
         {

@@ -41,7 +41,7 @@ namespace DarkAwakening.EditorTools
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath);
         }
 
-        const int BuildVersion = 42;                       // bump to make the scene rebuild itself once after an update
+        const int BuildVersion = 55;                       // bump to make the scene rebuild itself once after an update
         static string DoneKey { get { return "DA_autobuild_done_" + BuildVersion; } }
 
         [InitializeOnLoadMethod]
@@ -243,9 +243,10 @@ namespace DarkAwakening.EditorTools
             glowGo.transform.SetParent(krasueRoot.transform, false);
             glowGo.transform.localPosition = new Vector3(0f, 1.5f, 0.45f);
             Light kl = glowGo.AddComponent<Light>();
-            kl.type = LightType.Point; kl.color = new Color(1f, 0.1f, 0.06f); kl.range = 5.5f; kl.intensity = 0f; kl.shadows = LightShadows.None;
+            kl.type = LightType.Point; kl.color = new Color(1f, 0.1f, 0.06f); kl.range = 1.3f; kl.intensity = 0f; kl.shadows = LightShadows.None;
             krasue.glow = kl;
             krasue.glowTransform = glowGo.transform;
+            if (interiorLayer >= 0) { krasue.interiorMask = 1 << interiorLayer; kl.cullingMask = ~(1 << interiorLayer); }   // her light does not paint the house around the window
             // red aura halo around the head (additive soft glow, always facing the player)
             Material auraMat = Unlit("kaura", Tex("Procedural/glow.png"), new Color(1f, 0.08f, 0.05f, 0.26f), 4, 1, 3100);
             GameObject aura = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -269,7 +270,7 @@ namespace DarkAwakening.EditorTools
             krasueRoot.SetActive(false);
 
             Transform krasueFar = Anchor("Krasue_Far", systems.transform, new Vector3(-1.6f, 1.6f, 17f), 0f);
-            Transform krasueMid = Anchor("Krasue_Mid", systems.transform, new Vector3(-0.6f, 1.8f, 4.0f), 0f);
+            Transform krasueMid = Anchor("Krasue_Mid", systems.transform, new Vector3(-0.6f, 1.8f, 5.0f), 0f);
             Transform krasueWindow = Anchor("Krasue_Window", systems.transform, new Vector3(-0.6f, 1.75f, 2.4f), 0f);
 
             // repel zones (vents)
@@ -466,6 +467,10 @@ namespace DarkAwakening.EditorTools
             sr.transform.position = new Vector3(0.0f, 1.45f, 2.07f);
             Box("Leaf", sr.transform, new Vector3(-0.2925f, 0f, 0f), new Vector3(0.585f, 1.1f, 0.04f), dark, 0.7f, true);
 
+            // the other windows get shutters too (swung open flat against the wall)
+            StaticShutters(parent, "Shutters_West", new Vector3(-5.77f, 1.45f, 0f), -90f, 0.6f, 1.1f, 160f, dark);
+            StaticShutters(parent, "Shutters_Kitchen", new Vector3(0.3f, 1.45f, -5.37f), 180f, 0.6f, 1.0f, 160f, dark);
+
             // door: hinge on the z=0 side, leaf extends toward -z, vent hole at z -0.75..-0.25, y 1.5..1.7
             GameObject dp = new GameObject("DoorPivot");
             dp.transform.SetParent(parent, false);
@@ -474,6 +479,7 @@ namespace DarkAwakening.EditorTools
             Box("DoorTop", dp.transform, new Vector3(0f, 1.85f, -0.5f), new Vector3(0.05f, 0.3f, 1.0f), dark, 0.8f, true);
             Box("DoorMidL", dp.transform, new Vector3(0f, 1.6f, -0.875f), new Vector3(0.05f, 0.2f, 0.25f), dark, 0.8f, true);
             Box("DoorMidR", dp.transform, new Vector3(0f, 1.6f, -0.125f), new Vector3(0.05f, 0.2f, 0.25f), dark, 0.8f, true);
+            Box("DoorVentFill", dp.transform, new Vector3(0f, 1.6f, -0.5f), new Vector3(0.05f, 0.2f, 0.5f), dark, 0.8f, true);   // no hole in the door
             Box("DoorHandle", dp.transform, new Vector3(-0.05f, 1.0f, -0.12f), new Vector3(0.05f, 0.04f, 0.16f), metal, 1f);
             Box("DoorBarBracket", parent, new Vector3(2.46f, 1.0f, 0.1f), new Vector3(0.06f, 0.06f, 0.2f), dark, 1f);
 
@@ -1282,6 +1288,26 @@ namespace DarkAwakening.EditorTools
         {
             go.layer = layer;
             foreach (Transform t in go.transform) SetLayerRecursive(t.gameObject, layer);
+        }
+
+        static void StaticShutters(Transform parent, string name, Vector3 center, float yaw, float halfWidth, float height, float openDeg, Material dark)
+        {
+            // local +x runs along the wall, local -z points into the room; each leaf is hinged at a jamb and swung open
+            GameObject root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.position = center;
+            root.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            float leaf = halfWidth - 0.015f;
+            GameObject l = new GameObject("Hinge_L");
+            l.transform.SetParent(root.transform, false);
+            l.transform.localPosition = new Vector3(-halfWidth, 0f, 0f);
+            l.transform.localRotation = Quaternion.Euler(0f, openDeg, 0f);
+            Box("Leaf", l.transform, new Vector3(leaf * 0.5f, 0f, 0f), new Vector3(leaf, height, 0.04f), dark, 0.7f, true);
+            GameObject r = new GameObject("Hinge_R");
+            r.transform.SetParent(root.transform, false);
+            r.transform.localPosition = new Vector3(halfWidth, 0f, 0f);
+            r.transform.localRotation = Quaternion.Euler(0f, -openDeg, 0f);
+            Box("Leaf", r.transform, new Vector3(-leaf * 0.5f, 0f, 0f), new Vector3(leaf, height, 0.04f), dark, 0.7f, true);
         }
 
         static GameObject Box(string name, Transform parent, Vector3 worldCenterOrLocal, Vector3 size, Material m, float tile, bool localSpace = false)

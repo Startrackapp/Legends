@@ -40,6 +40,11 @@ namespace DarkAwakening
         float lagYaw;
         float subAlpha, subTarget;
         float hintAlpha, hintTarget;
+        // guide text shown on the player's controller (VR) instead of floating in front of the face
+        bool hintWanted, hintLeftHand;
+        Transform handRoot; TMPro.TextMeshPro handHint; Renderer handBg; Material handBgMat;
+        float handAlpha, handTarget;
+        public float handScale = 0.34f;
         float centerAlpha, centerTarget;
         Material subBgMat, hintBgMat, centerBgMat;
         Action<int> choiceCallback;
@@ -74,7 +79,63 @@ namespace DarkAwakening
             if (nextBtn != null) nextBtn.Activated += OnNext;
             if (nextRoot != null) nextRoot.SetActive(false);
             if (choiceRoot != null) choiceRoot.gameObject.SetActive(false);
+            BuildHandHint();
             ApplyAlphas();
+        }
+
+        void BuildHandHint()
+        {
+            if (hint == null || hintBg == null) return;
+            GameObject root = new GameObject("HandHint");
+            handRoot = root.transform;
+            GameObject t = Instantiate(hint.gameObject, handRoot, false);
+            t.name = "HandHintText"; t.transform.localPosition = Vector3.zero; t.transform.localRotation = Quaternion.identity; t.transform.localScale = Vector3.one;
+            handHint = t.GetComponent<TMPro.TextMeshPro>();
+            handHint.text = ""; handHint.alpha = 0f;
+            GameObject b = Instantiate(hintBg.gameObject, handRoot, false);
+            b.name = "HandHintBg"; b.transform.localPosition = new Vector3(0f, 0f, 0.01f); b.transform.localRotation = Quaternion.identity;
+            handBg = b.GetComponent<Renderer>();
+            handBgMat = new Material(hintBg.sharedMaterial);
+            handBg.material = handBgMat;
+            handBg.enabled = false;
+            root.SetActive(false);
+        }
+
+        bool OnHand() { return handRoot != null && rig != null && rig.XRActive && rig.ControllersTracked && rig.PointerHand != null; }
+
+        void UpdateHandHint()
+        {
+            bool tracked = OnHand();
+            hintTarget = 0f;                                  // the guide text lives on the hand panel only (real controller, or a virtual one at the lower corner of the view)
+            handTarget = hintWanted ? 1f : 0f;
+            handAlpha = Mathf.MoveTowards(handAlpha, handTarget, Time.deltaTime * 3f);
+            if (handRoot == null) return;
+            bool show = handAlpha > 0.01f;
+            if (handRoot.gameObject.activeSelf != show) handRoot.gameObject.SetActive(show);
+            if (!show) return;
+            Vector3 headP = rig.head.position;
+            Vector3 p;
+            float sc = handScale;
+            if (tracked)
+            {
+                Transform hand = rig.PointerHand;
+                if (hintLeftHand && rig.leftHand != null && rig.leftHand.gameObject.activeSelf) hand = rig.leftHand;
+                Vector3 toHead = headP - hand.position;
+                p = hand.position + Vector3.up * 0.10f + (toHead.sqrMagnitude > 0.0001f ? toHead.normalized * 0.05f : Vector3.zero);
+            }
+            else
+            {
+                // no controller (mouse test / hand tracking): a virtual hand held low in the view, on the left or right as the text says
+                p = headP + rig.head.forward * 0.45f + rig.head.right * (hintLeftHand ? -0.20f : 0.20f) + rig.head.up * -0.20f;
+                sc = handScale * 0.8f;
+            }
+            handRoot.position = p;
+            Vector3 look = p - headP;
+            if (look.sqrMagnitude > 0.0001f) handRoot.rotation = Quaternion.LookRotation(look, tracked ? Vector3.up : rig.head.up);
+            handRoot.localScale = Vector3.one * sc;
+            handHint.alpha = handAlpha;
+            if (handBgMat != null) { Color c = handBgMat.color; c.a = 0.62f * handAlpha; handBgMat.color = c; }
+            handBg.enabled = true;
         }
 
         void Pressed(DAInteractable i)
@@ -123,6 +184,7 @@ namespace DarkAwakening
             }
 
             subAlpha = Mathf.MoveTowards(subAlpha, subTarget, Time.deltaTime * 4f);
+            UpdateHandHint();
             hintAlpha = Mathf.MoveTowards(hintAlpha, hintTarget, Time.deltaTime * 3f);
             centerAlpha = Mathf.MoveTowards(centerAlpha, centerTarget, Time.deltaTime * 1.5f);
             ApplyAlphas();
@@ -236,10 +298,29 @@ namespace DarkAwakening
             float w = Mathf.Min(1.7f, Mathf.Max(0.4f, hint.preferredWidth));
             float hgt = Mathf.Max(0.05f, hint.preferredHeight);
             if (hintBg != null) hintBg.transform.localScale = new Vector3(w + 0.1f, hgt + 0.05f, 1f);
-            hintTarget = 1f;
+            hintWanted = true;
+            hintLeftHand = text.Contains("LEFT");
+            if (handHint != null)
+            {
+                handHint.text = text;
+                Vector2 pv = handHint.GetPreferredValues(text, 1.0f, 0f);
+                float hw = Mathf.Min(1.0f, Mathf.Max(0.35f, pv.x));
+                float hh = Mathf.Max(0.05f, pv.y);
+                handHint.rectTransform.sizeDelta = new Vector2(hw + 0.02f, hh);
+                if (handBg != null) handBg.transform.localScale = new Vector3(hw + 0.12f, hh + 0.06f, 1f);
+                // a short buzz in the controller that carries the text, so the player knows to look at it
+                if (OnHand())
+                {
+                    UnityEngine.XR.XRNode node = (hintLeftHand && rig.leftHand != null && rig.leftHand.gameObject.activeSelf)
+                        ? UnityEngine.XR.XRNode.LeftHand
+                        : (rig.PointerHand == rig.leftHand ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand);
+                    UnityEngine.XR.InputDevice dev = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+                    if (dev.isValid) dev.SendHapticImpulse(0u, 0.35f, 0.15f);
+                }
+            }
         }
 
-        public void ClearHint() { hintTarget = 0f; }
+        public void ClearHint() { hintWanted = false; }
 
         // ------------------------------------------------------------------ centre panel
         public void ShowCenter(string text, float distance = 2.0f)

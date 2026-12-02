@@ -275,6 +275,12 @@ namespace DarkAwakening
             }
         }
 
+        IEnumerator GlowIn(float delay, float k)
+        {
+            yield return new WaitForSeconds(delay);
+            krasue.SetGlow(k);
+        }
+
         IEnumerator ShakeDoor(float seconds, float amp)
         {
             float t = 0f;
@@ -456,21 +462,27 @@ namespace DarkAwakening
             shutterPick.SetInteractable(false);
             ui.ClearHint();
 
+            // the player stays at the window from now until she is gone (no walking away while she appears)
+            rig.moveLocked = true;
+
             // close halfway... then she appears
             sfx.Play3D(sfx.creak, wp, 0.8f);
             yield return SetShutters(38f, 1.6f, false);
             sfx.Bed2D("wind", sfx.wind, 0.10f, 2.5f);
             yield return Wait(0.8f);
 
-            // she slides in from behind the wall (outside the window's field of view), so she never pops into view,
+            // straight ahead of the window, a few metres out: she rises out of the ground mist (starting below the field, ground is at y=-1.5, so she never pops into view),
             // and she starts close: only a short drift before she reaches the window
-            Vector3 spawn = krasueMid.position + new Vector3(3.8f, -0.1f, 0.6f);
+            Vector3 spawn = new Vector3(krasueMid.position.x, -1.9f, krasueMid.position.z);
             krasue.Show(true);
-            krasue.SetGlow(0.7f);
+            krasue.SetGlow(0f);                    // her light stays off while she is still behind the wall: it would show up in the field before her
+            krasue.SetStyle(false, new Color(0.72f, 0.8f, 1f), true);     // this scene: no red orb or red light; she is only lit by a faint cold light, and the screen gets a red shadow instead
+            rig.RedVignette = 1f;
             krasue.PlaceHead(spawn, rig.HeadPos - spawn);
             sfx.Play3D(sfx.scream, spawn, 0.35f, 0.9f, 60f);
             fearTarget = 0.45f;
-            Coroutine approach = StartCoroutine(krasue.MoveHead(krasueMid.position, 3.4f));
+            Coroutine approach = StartCoroutine(krasue.MoveHead(krasueMid.position, 3.0f));
+            StartCoroutine(GlowIn(1.8f, 0.5f));
             krasue.SetFacing(rig.HeadPos - krasueMid.position, false);
             sfx.Play3D(sfx.whisper, krasueMid.position, 0.6f, 1f, 40f);
             yield return Line("", "<i>(a faint, drawn-out wail)</i>");
@@ -499,6 +511,8 @@ namespace DarkAwakening
             yield return Wait(0.5f);
             yield return rig.FadeTo(1f, 0.5f);
             krasue.Show(false);
+            rig.RedVignette = 0f;
+            rig.moveLocked = false;
             ShutterAngle = 0f;
         }
 
@@ -872,6 +886,7 @@ namespace DarkAwakening
             bool pressureHint = false, whispered = false;
             int notices = 0, idx = 0;
             krasue.Show(true);
+            krasue.LightInterior(true);          // while hiding, her light may glint on the walls: it shows where she is
             krasue.SetGlow(1.2f);
             krasue.PlaceHead(spots[0], faces[0]);
             while (timer < hideTime)
