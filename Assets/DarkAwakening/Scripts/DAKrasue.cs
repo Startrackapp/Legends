@@ -110,7 +110,7 @@ namespace DarkAwakening
             Vector3 toCam = cam != null ? cam.transform.position - want : Vector3.back;
             float d = toCam.magnitude;
             Vector3 dir = d > 0.01f ? toCam / d : Vector3.back;
-            if (glowTransform != null) glowTransform.position = want + dir * Mathf.Min(0.04f, d * 0.3f);   // on her face
+            if (glowTransform != null) glowTransform.position = want + Vector3.down * 0.22f + dir * Mathf.Min(0.12f, d * 0.3f);   // on her body, between head and chest, just in front of her skin (always follows the real head bone)
             if (auraTransform != null)
             {
                 auraTransform.position = want - dir * 0.12f;

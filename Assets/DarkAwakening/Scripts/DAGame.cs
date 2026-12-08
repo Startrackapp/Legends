@@ -476,7 +476,7 @@ namespace DarkAwakening
             Vector3 spawn = new Vector3(krasueMid.position.x, -1.9f, krasueMid.position.z);
             krasue.Show(true);
             krasue.SetGlow(0f);                    // her light stays off while she is still behind the wall: it would show up in the field before her
-            krasue.SetStyle(false, new Color(0.72f, 0.8f, 1f), true);     // this scene: no red orb or red light; she is only lit by a faint cold light, and the screen gets a red shadow instead
+            krasue.SetStyle(true, new Color(1f, 0.1f, 0.06f), true);     // like everywhere else: the red light and the dim orb live on her body (no halo); this scene also gets a red shadow around the screen
             rig.RedVignette = 1f;
             krasue.PlaceHead(spawn, rig.HeadPos - spawn);
             sfx.Play3D(sfx.scream, spawn, 0.35f, 0.9f, 60f);
