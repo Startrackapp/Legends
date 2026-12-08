@@ -106,6 +106,7 @@ namespace DarkAwakening
             if (grainQuad != null) { grainQuad.gameObject.SetActive(false); }   // film-grain overlay removed (looked like TV static)
             if (reticleRenderer != null) reticleMat = reticleRenderer.material;
             if (reticleRing != null) ringMat = reticleRing.material;
+            BuildLetterbox();
             SetFade(1f);
         }
 
@@ -421,6 +422,7 @@ namespace DarkAwakening
         // ------------------------------------------------------------------ overlays
         void UpdateOverlays()
         {
+            UpdateLetterbox();
             if (vigMat != null)
             {
                 redK = Mathf.MoveTowards(redK, RedVignette, Time.deltaTime * 0.7f);
@@ -436,6 +438,64 @@ namespace DarkAwakening
             {
                 grainMat.mainTextureOffset = new Vector2(UnityEngine.Random.value, UnityEngine.Random.value);
             }
+        }
+
+        // ------------------------------------------------------------------ cinematic bars
+        // Black bars at the top and bottom of the view while the player cannot move (moveLocked): they slide in and out smoothly.
+        Transform barTop, barBottom;
+        Renderer barTopR, barBottomR;
+        Material barMat;
+        float barK;
+        const float BarZ = 0.25f;                 // distance in front of the eyes (same family as the fade / vignette quads)
+        const float BarShownDeg = 33f;            // the bars cover everything beyond +-33 degrees vertically
+        const float BarHiddenDeg = 70f;           // fully out of sight
+
+        void BuildLetterbox()
+        {
+            if (head == null || fadeQuad == null) return;
+            barMat = new Material(fadeQuad.sharedMaterial);
+            barMat.mainTexture = Texture2D.whiteTexture;
+            barMat.color = Color.black;
+            barMat.renderQueue = 4001;
+            barTop = MakeBar("CinemaBarTop", out barTopR);
+            barBottom = MakeBar("CinemaBarBottom", out barBottomR);
+            UpdateBars(0f);
+        }
+
+        Transform MakeBar(string n, out Renderer r)
+        {
+            GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = n;
+            Collider c = q.GetComponent<Collider>();
+            if (c != null) Destroy(c);
+            q.transform.SetParent(head, false);
+            q.transform.localRotation = Quaternion.identity;
+            r = q.GetComponent<Renderer>();
+            r.sharedMaterial = barMat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return q.transform;
+        }
+
+        void UpdateLetterbox()
+        {
+            if (barTop == null) return;
+            barK = Mathf.MoveTowards(barK, moveLocked ? 1f : 0f, Time.deltaTime / 1.1f);
+            UpdateBars(Mathf.SmoothStep(0f, 1f, barK));
+        }
+
+        void UpdateBars(float k)
+        {
+            bool on = k > 0.001f;
+            if (barTopR != null) barTopR.enabled = on;
+            if (barBottomR != null) barBottomR.enabled = on;
+            if (!on) return;
+            float edge = BarZ * Mathf.Tan(Mathf.Lerp(BarHiddenDeg, BarShownDeg, k) * Mathf.Deg2Rad);
+            const float h = 1.2f, w = 3f;
+            barTop.localScale = new Vector3(w, h, 1f);
+            barBottom.localScale = new Vector3(w, h, 1f);
+            barTop.localPosition = new Vector3(0f, edge + h * 0.5f, BarZ);
+            barBottom.localPosition = new Vector3(0f, -(edge + h * 0.5f), BarZ);
         }
 
         public float vigBaseScale = 1f;
