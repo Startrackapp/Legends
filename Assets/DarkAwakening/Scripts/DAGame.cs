@@ -464,6 +464,9 @@ namespace DarkAwakening
 
             // the player stays at the window from now until she is gone (no walking away while she appears)
             rig.moveLocked = true;
+            // whatever the player was doing, they are carried to the middle of the window and turned towards the opening, so they cannot miss her
+            Vector3 winSpot = new Vector3(krasueWindow.position.x, 0f, aWindow.position.z);
+            StartCoroutine(rig.GlideTo(winSpot, new Vector3(krasueWindow.position.x, krasueWindow.position.y - 0.1f, krasueMid.position.z), 2.0f));
 
             // close halfway... then she appears
             sfx.Play3D(sfx.creak, wp, 0.8f);

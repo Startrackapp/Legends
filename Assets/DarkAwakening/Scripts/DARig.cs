@@ -670,6 +670,38 @@ namespace DarkAwakening
             }
         }
 
+        /// <summary>
+        /// Gently carries the player to a spot (ground position) and turns the view towards a point, whatever they were doing.
+        /// Used when something must be seen from the right place (Krasue at the window). The rig turns around the head, so the head does not swing sideways.
+        /// </summary>
+        public IEnumerator GlideTo(Vector3 ground, Vector3 lookAt, float maxSeconds)
+        {
+            Vector3 hp0 = head.position;
+            Vector3 target = new Vector3(ground.x, hp0.y, ground.z);
+            Vector3 flatLook = lookAt - target; flatLook.y = 0f;
+            float yawNow = head.eulerAngles.y;
+            float yawWant = flatLook.sqrMagnitude > 0.0001f ? Mathf.Atan2(flatLook.x, flatLook.z) * Mathf.Rad2Deg : yawNow;
+            float dYaw = Mathf.DeltaAngle(yawNow, yawWant);
+            float dist = new Vector2(target.x - hp0.x, target.z - hp0.z).magnitude;
+            float pitchWant = Mathf.Clamp(-Mathf.Atan2(lookAt.y - hp0.y, Mathf.Max(0.5f, flatLook.magnitude)) * Mathf.Rad2Deg, -25f, 25f);
+            float pitch0 = pitch;
+            float dur = Mathf.Clamp(0.7f + 0.5f * dist + Mathf.Abs(dYaw) / 180f * 0.7f, 0.8f, maxSeconds);
+            float t = 0f, prevE = 0f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.Clamp01(t / dur);
+                float e = k * k * (3f - 2f * k);
+                transform.RotateAround(head.position, Vector3.up, dYaw * (e - prevE));
+                prevE = e;
+                Vector3 want = new Vector3(Mathf.Lerp(hp0.x, target.x, e), 0f, Mathf.Lerp(hp0.z, target.z, e));
+                Vector3 hp = head.position;
+                transform.position += new Vector3(want.x - hp.x, 0f, want.z - hp.z);
+                if (!XRActive) pitch = Mathf.Lerp(pitch0, pitchWant, e);       // desktop: also look up/down at it (in VR the player's own head decides)
+                yield return null;
+            }
+        }
+
         public void Recenter(bool full = true)
         {
             // full: also put the tracking origin at the HMD ("device" origin, ideal for seated play) and reset yaw

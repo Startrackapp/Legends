@@ -225,6 +225,18 @@ namespace DarkAwakening
                     fr.material.color = Color.Lerp(fr.material.color, hov ? hc : bc, 1f - Mathf.Exp(-14f * Time.deltaTime));
                 }
             }
+            Transform frame = b.transform.Find("Cap/Frame");
+            if (frame != null)
+            {
+                Renderer rr = frame.GetComponent<Renderer>();
+                if (rr != null)
+                {
+                    if (!baseColors.ContainsKey(rr)) baseColors[rr] = rr.material.color;
+                    Color fc = baseColors[rr];
+                    Color fh = Color.Lerp(fc, Color.white, 0.55f);
+                    rr.material.color = Color.Lerp(rr.material.color, hov ? fh : fc, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                }
+            }
         }
 
         void ApplyAlphas()

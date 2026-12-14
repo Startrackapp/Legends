@@ -84,33 +84,99 @@ namespace DarkAwakening
             }
         }
 
-        Transform headBone;
+        // Her light and orb are placed from the REAL skinned mesh: a few sample vertices of the head (bone Bone01) and of the chest
+        // (bone Bone06) are skinned by hand every frame (same maths as the GPU), and their centres are where the light and orb go.
+        // Bone transforms alone drift away from the visible body when the animation plays, this cannot.
+        SkinnedMeshRenderer skin;
+        Mesh skinMesh;
+        Matrix4x4[] bindPoses;
+        Transform[] skinBones;
+        BoneWeight[] sampWeights;
+        Vector3[] sampVerts;
+        int headCount, chestCount;            // samples [0..headCount) = head, [headCount..headCount+chestCount) = chest
+        bool skinTried;
         Vector3 curBob;
 
-        void FindHeadBone()
+        void FindSkin()
         {
-            if (headBone != null) return;
-            foreach (Transform t in GetComponentsInChildren<Transform>(true))
-                if (t.name == "Bone01") { headBone = t; break; }      // the bone that carries the head and the hair
+            if (skinTried) return;
+            skinTried = true;
+            try
+            {
+                int best = -1;
+                foreach (SkinnedMeshRenderer r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (r.sharedMesh == null || r.bones == null) continue;
+                    if (r.bones.Length > best) { best = r.bones.Length; skin = r; }
+                }
+                if (skin == null) return;
+                skinMesh = skin.sharedMesh;
+                skinBones = skin.bones;
+                bindPoses = skinMesh.bindposes;
+                Vector3[] v = skinMesh.vertices;
+                BoneWeight[] w = skinMesh.boneWeights;
+                if (v == null || w == null || v.Length == 0 || w.Length != v.Length) { skin = null; return; }
+                var head = new System.Collections.Generic.List<int>();
+                var chest = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (w[i].weight0 < 0.5f) continue;
+                    int bi = w[i].boneIndex0;
+                    if (bi < 0 || bi >= skinBones.Length || skinBones[bi] == null) continue;
+                    string n = skinBones[bi].name;
+                    if (n == "Bone01") head.Add(i);
+                    else if (n == "Bone06") chest.Add(i);
+                }
+                if (head.Count == 0 || chest.Count == 0) { skin = null; return; }
+                int hs = Mathf.Max(1, head.Count / 80), cs = Mathf.Max(1, chest.Count / 60);
+                var iv = new System.Collections.Generic.List<Vector3>();
+                var iw = new System.Collections.Generic.List<BoneWeight>();
+                for (int i = 0; i < head.Count; i += hs) { iv.Add(v[head[i]]); iw.Add(w[head[i]]); }
+                headCount = iv.Count;
+                for (int i = 0; i < chest.Count; i += cs) { iv.Add(v[chest[i]]); iw.Add(w[chest[i]]); }
+                chestCount = iv.Count - headCount;
+                sampVerts = iv.ToArray();
+                sampWeights = iw.ToArray();
+            }
+            catch (System.Exception) { skin = null; }       // mesh not readable: fall back to the anchor
         }
 
-        // After the animation has run: hang the light and the orb on the real head. (The idle clip drifts the body by up to ~0.7 m,
-        // which used to leave the red orb floating next to her.) The model itself is not moved.
+        Vector3 SkinPoint(int i)
+        {
+            BoneWeight bw = sampWeights[i];
+            Vector3 v = sampVerts[i];
+            Vector3 r = Vector3.zero;
+            float tot = 0f;
+            for (int k = 0; k < 4; k++)
+            {
+                int bi; float wt;
+                switch (k) { case 0: bi = bw.boneIndex0; wt = bw.weight0; break; case 1: bi = bw.boneIndex1; wt = bw.weight1; break; case 2: bi = bw.boneIndex2; wt = bw.weight2; break; default: bi = bw.boneIndex3; wt = bw.weight3; break; }
+                if (wt <= 0f || bi < 0 || bi >= skinBones.Length || skinBones[bi] == null) continue;
+                r += wt * skinBones[bi].localToWorldMatrix.MultiplyPoint3x4(bindPoses[bi].MultiplyPoint3x4(v));
+                tot += wt;
+            }
+            return tot > 0.0001f ? r / tot : skin.transform.TransformPoint(v);
+        }
+
+        // After the animation has run: hang the light and the orb on the visible body. The model itself is not moved.
         void LateUpdate()
         {
             Vector3 want = basePos + curBob;
-            FindHeadBone();
-            if (headBone != null)
+            FindSkin();
+            Vector3 chestWorld = want + Vector3.down * 0.40f;
+            if (skin != null)
             {
-                // follow the REAL head (the idle animation moves it around), not where the anchor says it should be
-                Vector3 actual = headBone.position + Vector3.down * 0.16f;     // the head's centre is ~16 cm under the bone
-                if ((actual - want).sqrMagnitude < 2.25f) want = actual;       // sanity: only trust it within 1.5 m of the anchor
+                Vector3 hc = Vector3.zero, cc = Vector3.zero;
+                for (int i = 0; i < headCount; i++) hc += SkinPoint(i);
+                for (int i = 0; i < chestCount; i++) cc += SkinPoint(headCount + i);
+                hc /= headCount; cc /= chestCount;
+                if ((hc - want).sqrMagnitude < 6.25f) { want = hc; chestWorld = (cc - want).sqrMagnitude < 4f ? cc : want + Vector3.down * 0.40f; }
             }
             Camera cam = Camera.main;
             Vector3 toCam = cam != null ? cam.transform.position - want : Vector3.back;
             float d = toCam.magnitude;
             Vector3 dir = d > 0.01f ? toCam / d : Vector3.back;
-            if (glowTransform != null) glowTransform.position = want + Vector3.down * 0.22f + dir * Mathf.Min(0.12f, d * 0.3f);   // on her body, between head and chest, just in front of her skin (always follows the real head bone)
+            if (glowTransform != null) glowTransform.position = Vector3.Lerp(want, chestWorld, 0.35f) + dir * Mathf.Min(0.10f, d * 0.3f);   // inside her, between head and chest, just in front of her skin
             if (auraTransform != null)
             {
                 auraTransform.position = want - dir * 0.12f;
@@ -121,7 +187,7 @@ namespace DarkAwakening
             if (chestTransform != null)
             {
                 chestT += Time.deltaTime;
-                chestTransform.position = want + Vector3.down * 0.40f + dir * 0.05f;       // on her chest, under the head
+                chestTransform.position = chestWorld + dir * 0.05f;       // on her chest (the real torso bone)
                 if (cam != null) chestTransform.rotation = Quaternion.LookRotation(chestTransform.position - cam.transform.position, Vector3.up);
                 if (chestMat == null) { Renderer cr = chestTransform.GetComponent<Renderer>(); if (cr != null) { chestMat = cr.material; chestBase = chestMat.color; } }
                 if (chestMat != null)

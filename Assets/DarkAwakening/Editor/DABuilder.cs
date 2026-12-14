@@ -41,7 +41,7 @@ namespace DarkAwakening.EditorTools
             if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) EditorSceneManager.OpenScene(ScenePath);
         }
 
-        const int BuildVersion = 55;                       // bump to make the scene rebuild itself once after an update
+        const int BuildVersion = 59;                       // bump to make the scene rebuild itself once after an update
         static string DoneKey { get { return "DA_autobuild_done_" + BuildVersion; } }
 
         [InitializeOnLoadMethod]
@@ -58,10 +58,11 @@ namespace DarkAwakening.EditorTools
             if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode) { autoFrames = 0; return; }
             if (++autoFrames < 90) return;
             EditorApplication.update -= AutoUpdate;
-            SessionState.SetBool(DoneKey, true);
             bool upToDate = File.Exists(ScenePath) && EditorPrefs.GetInt("DA_build_version", 0) >= BuildVersion;
-            if (upToDate) return;
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Models/Krasue/krasue.fbx") == null) return;   // assets not imported yet
+            if (upToDate) { SessionState.SetBool(DoneKey, true); return; }
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Models/Krasue/krasue.fbx") == null) return;   // assets not imported yet: retried after the next reload
+            SessionState.SetBool(DoneKey, true);
+            Debug.Log("[DarkAwakening] Rebuilding the demo scene (version " + BuildVersion + ")...");
             var active = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             bool isOurs = active.path == ScenePath;
             if (active.isDirty && !isOurs) { Debug.Log("[DarkAwakening] Demo scene needs a rebuild: use the menu 'Dark Awakening > Build Demo Scene'."); return; }
@@ -83,8 +84,8 @@ namespace DarkAwakening.EditorTools
                 var mode = so.FindProperty("m_AdditionalLightsRenderingMode");
                 var limit = so.FindProperty("m_AdditionalLightsPerObjectLimit");
                 if (mode == null || limit == null) continue;
-                mode.intValue = 1;                         // per pixel
-                if (limit.intValue < 4) limit.intValue = 4;
+                mode.intValue = 2;                         // LightRenderingMode.PerPixel (1 would be per VERTEX: no normal-map relief, flat light on long planks)
+                if (limit.intValue < 8) limit.intValue = 8;
                 so.ApplyModifiedProperties();
                 EditorUtility.SetDirty(rp);
             }
@@ -141,8 +142,8 @@ namespace DarkAwakening.EditorTools
             Material erawanMat = Lit("erawan", Tex("Procedural/erawan_albedo.png"), Tex("Procedural/erawan_normal.png"), 0f, 0.55f, Color.white);
             Material faceMat = Unlit("krasueface", Tex("Procedural/krasue_face.png"), new Color(1f, 1f, 1f, 0f), 8, 10, 3501);
             Material subBg = Unlit("subbg", Tex("Procedural/dot.png"), new Color(0f, 0f, 0f, 0.6f), 8, 10, 4008);
-            Material btnA = Unlit("btnA", Tex("Procedural/dot.png"), new Color(0.62f, 0.12f, 0.14f, 1f), 8, 10, 4008);
-            Material btnB = Unlit("btnB", Tex("Procedural/dot.png"), new Color(0.05f, 0.13f, 0.42f, 1f), 8, 10, 4008);
+            Material btnA = Unlit("btnA", Tex("Procedural/dot.png"), new Color(0.20f, 0.035f, 0.045f, 0.95f), 8, 10, 4008);
+            Material btnB = Unlit("btnB", Tex("Procedural/dot.png"), new Color(0.06f, 0.08f, 0.11f, 0.95f), 8, 10, 4008);
             Material tmpOverlay = MakeTmpOverlay();
 
             Material skyMat = new Material(Shader.Find("Skybox/Panoramic"));
@@ -1027,12 +1028,15 @@ namespace DarkAwakening.EditorTools
             GameObject b = new GameObject(name);
             b.transform.SetParent(parent, false);
             b.transform.localPosition = pos;
-            // flat pill button (navy by default, white bold label); the cap brightens when hovered and sinks briefly when pressed
-            Material capMat = Unlit("btnPill_" + bg.name, Tex("Procedural/dot_pill.png"), bg.color, 8, 10, 4008);
+            // dark glass button: tinted fill + thin pale outline with a faint glow (blood red for A, bone grey otherwise); both brighten on hover
+            Material capMat = Unlit("btnFill_" + bg.name, Tex("Procedural/dot_btnfill.png"), bg.color, 8, 10, 4008);
+            Color frameCol = bg.name == "btnA" ? new Color(0.85f, 0.32f, 0.28f, 1f) : new Color(0.74f, 0.78f, 0.80f, 1f);
+            Material frameMat = Unlit("btnRing_" + bg.name, Tex("Procedural/dot_btnring.png"), frameCol, 8, 10, 4009);
             GameObject cap = new GameObject("Cap");
             cap.transform.SetParent(b.transform, false);
             Renderer fill = HeadlessQuad("Fill", cap.transform, new Vector3(0f, 0f, 0.003f), new Vector3(0.70f, 0.30f, 1f), capMat);
             fill.gameObject.name = "Fill";
+            HeadlessQuad("Frame", cap.transform, new Vector3(0f, 0f, 0.002f), new Vector3(0.74f, 0.34f, 1f), frameMat);
             text = MakeTmp("Label", cap.transform, new Vector3(0f, 0f, -0.01f), 5.2f, new Vector2(0.62f, 0.24f), Color.white, tmpOverlay);
             text.fontStyle = FontStyles.Bold;
             text.alpha = 1f;
@@ -1467,6 +1471,8 @@ namespace DarkAwakening.EditorTools
             Color tint = alb != null ? Color.white : col;
             bool twoSided = asset == "Krasue" || asset == "Branch" || asset == "Garland" || asset == "DriedChili" || asset == "GarlicWreath" || cutout;
             Material m = Lit(ck, alb, nrm, metallic, smooth, tint, cutout, twoSided);
+            // the wall texture is one long plank (4 m x 0.25 m): stretch it over 4 m instead of repeating it every metre
+            if (ck.Contains("M_Wall_Planks")) { m.SetTextureScale("_BaseMap", new Vector2(0.25f, 1f)); m.SetTextureOffset("_BaseMap", Vector2.zero); }
             cache[ck] = m;
             return m;
         }
@@ -1557,6 +1563,7 @@ namespace DarkAwakening.EditorTools
                     if (ti.wrapMode != wm) { ti.wrapMode = wm; changed = true; }
                     bool alpha = fn.EndsWith("_albedo_a.png") || (procedural && (fn.StartsWith("glow") || fn.StartsWith("dot") || fn.StartsWith("flame") || fn.StartsWith("ring") || fn.StartsWith("vignette") || fn.StartsWith("moon") || fn.StartsWith("grass") || fn.StartsWith("grain") || fn.StartsWith("leaf") || fn.StartsWith("banana") || fn.StartsWith("bamboo_leaf") || fn.StartsWith("krasue_face")));
                     if (want == TextureImporterType.Default && ti.alphaIsTransparency != alpha) { ti.alphaIsTransparency = alpha; changed = true; }
+                    if (fn.StartsWith("m_wall_planks") && ti.maxTextureSize < 4096) { ti.maxTextureSize = 4096; changed = true; }
                     if (!ti.mipmapEnabled && !(procedural && clamp)) { ti.mipmapEnabled = true; changed = true; }
                     if (ti.anisoLevel < 4 && !clamp) { ti.anisoLevel = 4; changed = true; }
                     if (changed) ti.SaveAndReimport();
@@ -1571,7 +1578,7 @@ namespace DarkAwakening.EditorTools
                     if (mi.importCameras) { mi.importCameras = false; changed = true; }
                     if (mi.importLights) { mi.importLights = false; changed = true; }
                     if (mi.importAnimation != krasue) { mi.importAnimation = krasue; changed = true; }
-                    if (mi.isReadable) { mi.isReadable = false; changed = true; }
+                    if (mi.isReadable != krasue) { mi.isReadable = krasue; changed = true; }   // Krasue stays readable: her light is placed from skinned vertices
                     if (mi.meshCompression != ModelImporterMeshCompression.Off) { mi.meshCompression = ModelImporterMeshCompression.Off; changed = true; }
                     if (krasue)
                     {
